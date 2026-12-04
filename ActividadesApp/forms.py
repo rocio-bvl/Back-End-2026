@@ -86,7 +86,8 @@ class SolicitanteMixin:
         self.fields['telefono_solicitante'] = forms.CharField(max_length=20, required=False, label="Teléfono")
         # RUT y teléfono también se revisan al escribir: static/js/validaciones.js
         self.fields['agregar_solicitante'] = forms.BooleanField(required=False, widget=forms.HiddenInput)
-        self.fields['organizacion'] = forms.ModelChoiceField(queryset=Organizacion.objects.all(), required=False,
+        self.fields['organizacion'] = forms.ModelChoiceField(queryset=Organizacion.objects.filter(estado='ACTIVO'),
+                                                             required=False,
                                                              label="Organización que representa (opcional)",
                                                              empty_label="No representa a una organización")
         self.fields['cargo'] = forms.ChoiceField(choices=OPCIONES_CARGO, required=False, label="Cargo en la organización")
@@ -381,3 +382,42 @@ class AtencionForm(SolicitanteMixin, forms.ModelForm):
         if tipo and subtipo and subtipo.padre_id not in (None, tipo.pk):
             self.add_error('subtipo_atencion', "El subtipo no corresponde al tipo de atención elegido.")
         return datos
+
+
+class OrganizacionForm(forms.ModelForm):
+    """Edición de una organización. El estado se cambia desde el botón de la lista, no desde este formulario.
+    El Delegado solo edita organizaciones de su delegación y no puede moverlas a otra."""
+
+    class Meta:
+        model = Organizacion
+        fields = ['nombre', 'tipo', 'domicilio_legal', 'delegacion', 'socios_activos',
+                  'fecha_constitucion', 'numero_registro_pj', 'fecha_inscripcion',
+                  'numero_registro_directorio']
+        labels = {
+            'nombre': "Organización",
+            'domicilio_legal': "Domicilio legal",
+            'delegacion': "Territorio / delegación",
+            'socios_activos': "Socios activos",
+            'fecha_constitucion': "Fecha de constitución",
+            'numero_registro_pj': "N° registro personalidad jurídica",
+            'fecha_inscripcion': "Fecha de inscripción en el registro",
+            'numero_registro_directorio': "N° registro de directorio",
+        }
+        widgets = {
+            'fecha_constitucion': forms.DateInput(attrs={'type': 'date'}),
+            'fecha_inscripcion': forms.DateInput(attrs={'type': 'date'}),
+            'socios_activos': forms.NumberInput(attrs={'min': 0}),
+            'numero_registro_directorio': forms.NumberInput(attrs={'min': 0}),
+        }
+
+    def __init__(self, *args, puede_cambiar_delegacion=True, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['delegacion'].queryset = self.fields['delegacion'].queryset.order_by('nombre_visible')
+        self.fields['delegacion'].empty_label = "Sin delegación"
+        if not puede_cambiar_delegacion:
+            self.fields['delegacion'].disabled = True
+        for field in self.fields.values():
+            if isinstance(field.widget, forms.Select):
+                field.widget.attrs.setdefault('class', 'form-select')
+            else:
+                field.widget.attrs.setdefault('class', 'form-control')

@@ -60,9 +60,9 @@ admin.site.register(ComentarioActividad, ComentarioActividadAdmin)
 
 
 class OrganizacionAdmin(AdminSGR):
-    list_display = ("nombre", "tipo", "delegacion", "socios_activos", "numero_registro_pj", "fecha_inscripcion")
+    list_display = ("nombre", "tipo", "estado", "delegacion", "socios_activos", "numero_registro_pj", "fecha_inscripcion")
     search_fields = ("nombre", "domicilio_legal", "numero_registro_pj")
-    list_filter = ("tipo", "delegacion")
+    list_filter = ("estado", "tipo", "delegacion")
 
 
 class RepresentanteInline(TabularInlineSGR):

@@ -18,6 +18,9 @@ vinculadas fueron validadas).
                 <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Nombre o RUT del solicitante" aria-label="Buscar">
                 <button type="submit" class="btn btn-sm btn-outline-dark ms-1 text-nowrap"><i class="bi bi-search me-1"></i>Buscar</button>
             </form>
+            {% if request.user.rol == 'Admin' or request.user.rol == 'Coordinador' or request.user.rol == 'Delegado' or request.user.is_superuser %}
+            <a href="{% url 'actividades:organizaciones' %}" class="btn btn-sm btn-outline-danger text-nowrap"><i class="bi bi-diagram-3 me-1"></i>Organizaciones</a>
+            {% endif %}
             {% if request.user.puede_registrar %}
             <a href="{% url 'actividades:atencion_crear' %}" class="btn btn-sm btn-muni text-nowrap"><i class="bi bi-plus-circle me-1"></i>Agregar Atención</a>
             {% endif %}

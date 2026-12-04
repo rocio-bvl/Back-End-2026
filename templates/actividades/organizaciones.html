@@ -1,0 +1,157 @@
+{% extends 'base.html' %}
+
+{% block title %}Organizaciones | Ilustre Municipalidad de La Serena{% endblock %}
+
+{% block content %}
+{% comment %}
+Listado y gestión de las organizaciones comunitarias migradas desde el Excel de JJVV.
+Admin y Coordinador ven todas (o la delegación que elijan en la barra) y pueden editar, desactivar o eliminar;
+el Delegado ve y edita solo las de su delegación, y puede desactivarlas. El Funcionario no tiene acceso.
+La búsqueda revisa nombre, domicilio legal y N° de registro de personalidad jurídica.
+{% endcomment %}
+<main class="container-fluid p-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h4 class="fw-bold text-danger m-0"><i class="bi bi-diagram-3-fill me-2"></i>Organizaciones</h4>
+            <p class="text-muted small mb-0">
+                {{ total }} {% if total == 1 %}organización{% else %}organizaciones{% endif %}
+                {% if estado_filtro == 'ACTIVO' %}activas{% elif estado_filtro == 'INACTIVO' %}inactivas{% endif %}
+                {% if codigo_delegacion == 'GENERAL' %}en toda la municipalidad{% else %}en {{ delegacion_actual }}{% endif %}
+            </p>
+        </div>
+        <form method="get" class="d-flex flex-wrap align-items-center gap-2" role="search">
+            {% if codigo_delegacion %}<input type="hidden" name="delegacion" value="{{ codigo_delegacion }}">{% endif %}
+            <select name="estado" class="form-select form-select-sm" style="width: auto;" aria-label="Filtrar por estado" onchange="this.form.submit()">
+                <option value="ACTIVO" {% if estado_filtro == 'ACTIVO' %}selected{% endif %}>Solo activas</option>
+                <option value="INACTIVO" {% if estado_filtro == 'INACTIVO' %}selected{% endif %}>Solo inactivas</option>
+                <option value="TODOS" {% if estado_filtro == 'TODOS' %}selected{% endif %}>Todas</option>
+            </select>
+            <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm"
+                   placeholder="Nombre, domicilio o N° de registro" aria-label="Buscar organización">
+            <button type="submit" class="btn btn-sm btn-outline-dark text-nowrap">
+                <i class="bi bi-search me-1"></i>Buscar
+            </button>
+        </form>
+    </div>
+
+    {% if q %}
+    <div class="alert alert-light border small d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-funnel me-1"></i>Resultados para "{{ q }}".</span>
+        <a href="?{% if codigo_delegacion %}delegacion={{ codigo_delegacion|urlencode }}&{% endif %}estado={{ estado_filtro }}">Ver todas</a>
+    </div>
+    {% endif %}
+
+    <div class="card shadow-sm border-0">
+        <div class="tarjeta-tabla table-responsive">
+            <table class="table table-hover tabla-sgr tabla-compacta align-middle">
+                <thead>
+                    <tr>
+                        <th>ORGANIZACIÓN</th>
+                        <th>ESTADO</th>
+                        <th>TIPO</th>
+                        <th>TERRITORIO / DELEGACIÓN</th>
+                        <th>DOMICILIO LEGAL</th>
+                        <th class="text-center">SOCIOS ACTIVOS</th>
+                        <th>FECHA CONSTITUCIÓN</th>
+                        <th>N° REG. P. JURÍDICA</th>
+                        <th>FECHA INSCRIPCIÓN</th>
+                        <th class="text-center">N° REG. DIRECTORIO</th>
+                        <th class="text-end">ACCIONES</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for organizacion in page_obj %}
+                    <tr>
+                        <td class="fw-semibold">{{ organizacion.nombre }}</td>
+                        <td>
+                            {% if organizacion.estado == 'ACTIVO' %}
+                            <span class="badge bg-success">Activa</span>
+                            {% else %}
+                            <span class="badge bg-secondary">Inactiva</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if organizacion.tipo %}
+                            <span class="badge bg-gris-10 text-dark border">{{ organizacion.get_tipo_display }}</span>
+                            {% else %}
+                            <span class="text-muted small">Sin clasificar</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ organizacion.delegacion|default:"Sin delegación" }}</td>
+                        <td>{{ organizacion.domicilio_legal|default:"—" }}</td>
+                        <td class="text-center">{{ organizacion.socios_activos|default:"—" }}</td>
+                        <td>{{ organizacion.fecha_constitucion|date:"d/m/Y"|default:"—" }}</td>
+                        <td>{{ organizacion.numero_registro_pj|default:"—" }}</td>
+                        <td>{{ organizacion.fecha_inscripcion|date:"d/m/Y"|default:"—" }}</td>
+                        <td class="text-center">{{ organizacion.numero_registro_directorio|default:"—" }}</td>
+                        <td class="text-end text-nowrap">
+                            {% if organizacion.puede_editar %}
+                            <a href="{% url 'actividades:organizacion_editar' organizacion.pk %}" class="btn btn-sm btn-outline-dark" title="Editar" aria-label="Editar">
+                                <i class="bi bi-pencil-square"></i>
+                            </a>
+                            {% endif %}
+                            {% if organizacion.puede_desactivar %}
+                            <form method="post" action="{% url 'actividades:organizacion_estado' organizacion.pk %}" class="d-inline" data-confirmar="¿Desactivar la organización {{ organizacion.nombre }}? Dejará de aparecer en los formularios." data-confirmar-boton="Sí, desactivar">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm btn-outline-secondary" title="Desactivar" aria-label="Desactivar">
+                                    <i class="bi bi-toggle-on"></i>
+                                </button>
+                            </form>
+                            {% endif %}
+                            {% if organizacion.puede_activar %}
+                            <form method="post" action="{% url 'actividades:organizacion_estado' organizacion.pk %}" class="d-inline" data-confirmar="¿Activar la organización {{ organizacion.nombre }}? Volverá a aparecer en los formularios." data-confirmar-boton="Sí, activar">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm btn-outline-success" title="Activar" aria-label="Activar">
+                                    <i class="bi bi-toggle-off"></i>
+                                </button>
+                            </form>
+                            {% endif %}
+                            {% if organizacion.puede_eliminar %}
+                            <form method="post" action="{% url 'actividades:organizacion_eliminar' organizacion.pk %}" class="d-inline" data-confirmar="¿Eliminar la organización {{ organizacion.nombre }}? Esta acción no se puede deshacer y eliminará sus representantes.">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar" aria-label="Eliminar">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="11" class="text-center text-muted py-4">
+                            <i class="bi bi-search me-1"></i>No se encontraron organizaciones con ese criterio.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+    <nav class="mt-3" aria-label="Paginación de organizaciones">
+        <ul class="pagination justify-content-center">
+            {% if page_obj.has_previous %}
+            <li class="page-item">
+                <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if codigo_delegacion %}&delegacion={{ codigo_delegacion|urlencode }}{% endif %}&estado={{ estado_filtro }}">Anterior</a>
+            </li>
+            {% else %}
+            <li class="page-item disabled"><span class="page-link">Anterior</span></li>
+            {% endif %}
+
+            <li class="page-item disabled">
+                <span class="page-link">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+            </li>
+
+            {% if page_obj.has_next %}
+            <li class="page-item">
+                <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if codigo_delegacion %}&delegacion={{ codigo_delegacion|urlencode }}{% endif %}&estado={{ estado_filtro }}">Siguiente</a>
+            </li>
+            {% else %}
+            <li class="page-item disabled"><span class="page-link">Siguiente</span></li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+</main>
+{% endblock %}
