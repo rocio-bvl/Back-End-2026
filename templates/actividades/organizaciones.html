@@ -19,15 +19,15 @@ La búsqueda revisa nombre, domicilio legal y N° de registro de personalidad ju
                 {% if codigo_delegacion == 'GENERAL' %}en toda la municipalidad{% else %}en {{ delegacion_actual }}{% endif %}
             </p>
         </div>
-        <form method="get" class="d-flex flex-wrap align-items-center gap-2" role="search">
+        <form method="get" class="d-flex flex-wrap align-items-center justify-content-end gap-2 ms-auto" role="search">
             {% if codigo_delegacion %}<input type="hidden" name="delegacion" value="{{ codigo_delegacion }}">{% endif %}
-            <select name="estado" class="form-select form-select-sm" style="width: auto;" aria-label="Filtrar por estado" onchange="this.form.submit()">
+            <select name="estado" class="form-select form-select-sm w-auto" aria-label="Filtrar por estado" onchange="this.form.submit()">
                 <option value="ACTIVO" {% if estado_filtro == 'ACTIVO' %}selected{% endif %}>Solo activas</option>
                 <option value="INACTIVO" {% if estado_filtro == 'INACTIVO' %}selected{% endif %}>Solo inactivas</option>
                 <option value="TODOS" {% if estado_filtro == 'TODOS' %}selected{% endif %}>Todas</option>
             </select>
             <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm"
-                   placeholder="Nombre, domicilio o N° de registro" aria-label="Buscar organización">
+                   style="width: 300px;" placeholder="Nombre, domicilio o N° de registro" aria-label="Buscar organización">
             <button type="submit" class="btn btn-sm btn-outline-dark text-nowrap">
                 <i class="bi bi-search me-1"></i>Buscar
             </button>
