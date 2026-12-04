@@ -57,6 +57,27 @@ openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
 
 Para un dominio o una IP pública, cambie `CN=localhost` por el nombre correspondiente. Al ser un certificado autofirmado, el navegador mostrará una advertencia que se debe aceptar.
 
+### 2b. Certificado Let's Encrypt (HTTPS sin advertencias)
+
+Para evitar la advertencia del navegador se puede usar un certificado gratuito de Let's Encrypt con el dominio del sitio. Requisitos:
+
+- El dominio debe resolver a la IP pública del servidor (registro **A** en No-IP, por ejemplo `srg-laserena.ddns.net`).
+- Los puertos **80** y **443** deben estar abiertos en el firewall/Security Group.
+
+`docker-compose.yml` ya incluye el servicio `certbot` y los volúmenes `./certbot`. La primera vez, ejecute desde la raíz del repositorio:
+
+```
+sudo bash scripts/init-letsencrypt.sh
+```
+
+El script crea un certificado temporal para poder arrancar nginx, solicita el certificado real por el reto HTTP-01, recarga nginx y deja el contenedor `certbot` renovando automáticamente cada 12 horas. Para probar sin consumir el límite de Let's Encrypt use `sudo STAGING=1 bash scripts/init-letsencrypt.sh`.
+
+Para otro dominio o correo:
+
+```
+sudo DOMAIN=otro.ddns.net EMAIL=correo@ejemplo.cl bash scripts/init-letsencrypt.sh
+```
+
 ### 3. Configurar las variables de entorno
 
 ```
@@ -99,11 +120,13 @@ AUDITORIA_CONFIAR_PROXY=True
 
 ### 4. Levantar los servicios
 
+Si va a usar Let's Encrypt, ejecute primero el script del paso 2b (él arranca nginx). En caso contrario:
+
 ```
 docker compose up -d --build
 ```
 
-Compruebe que los tres contenedores estén activos:
+Compruebe que los contenedores estén activos:
 
 ```
 docker compose ps

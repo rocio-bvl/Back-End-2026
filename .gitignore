@@ -4,6 +4,9 @@ venv/
 # Configuración sensible (usar .env.example como plantilla)
 .env
 *.key
+
+# Certificados Let's Encrypt y retos ACME (se generan en el servidor)
+certbot/
 *.pem
 *.crt
 
