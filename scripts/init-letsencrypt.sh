@@ -7,12 +7,6 @@
 # Uso normal (en el servidor, desde la raíz del repositorio):
 #   sudo bash scripts/init-letsencrypt.sh
 #
-# Otro dominio o correo:
-#   sudo DOMAIN=otro.ddns.net EMAIL=otro@correo.cl bash scripts/init-letsencrypt.sh
-#
-# Probar primero contra el entorno de pruebas de Let's Encrypt:
-#   sudo STAGING=1 bash scripts/init-letsencrypt.sh
-#
 set -euo pipefail
 
 DOMAIN="${DOMAIN:-srg-laserena.ddns.net}"
@@ -57,7 +51,23 @@ openssl req -x509 -nodes -days 1 -newkey rsa:2048 \
 
 # 2) Arrancar nginx; sirve el reto ACME por HTTP en /.well-known/acme-challenge/.
 echo "Iniciando nginx..."
-$DC up -d nginx
+$DC up -d --force-recreate nginx
+
+# Esperar a que nginx esté realmente escuchando antes de quitar el temporal;
+# si se borra antes de que arranque, nginx falla y Let's Encrypt recibe "Connection refused".
+echo "Esperando a que nginx responda en el puerto 80..."
+READY=0
+for _ in $(seq 1 30); do
+  if curl -s -o /dev/null --max-time 2 http://127.0.0.1/; then
+    READY=1
+    break
+  fi
+  sleep 1
+done
+if [ "$READY" -ne 1 ]; then
+  echo "ERROR: nginx no respondió en 30 s. Revisa con: $DC logs nginx" >&2
+  exit 1
+fi
 
 # 3) Quitar el temporal y solicitar el certificado real.
 rm -rf "certbot/conf/live/$DOMAIN" \
