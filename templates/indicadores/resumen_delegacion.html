@@ -5,7 +5,7 @@
 
 {% block content %}
 <main class="container-fluid p-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div class="sgr-encabezado d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h3 class="fw-bold mb-0"><i class="bi bi-building-gear me-2 text-danger"></i>Resumen Ejecutivo: {{ delegacion_nombre|default:"Delegación Las Compañías" }}</h3>
             {% if periodo %}<small class="text-muted">{{ periodo }}</small>{% endif %}
@@ -15,8 +15,8 @@
         {% endif %}
     </div>
 
-    <!-- 1. Indicadores de la delegación -->
-    <div class="row g-3 mb-4">
+    <!-- 1. Indicadores de la delegación (tarjetas de color, sgr-panel.css) -->
+    <div class="row g-3 mb-4 kpi-color">
         <div class="col-6 col-xl-3"><div class="card border-0 h-100"><div class="card-body p-4">
             <i class="bi bi-people indicador-icono text-danger"></i>
             <div class="indicador-numero mt-1">{{ total_equipo }}</div><span class="text-muted small">Integrantes evaluados</span>
@@ -151,5 +151,5 @@
 
 {% block extra_js %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<script src="{% static 'js/graficos.js' %}?v=2026-11-24"></script>
+<script src="{% static 'js/graficos.js' %}?v=2026-12-01"></script>
 {% endblock %}

@@ -54,7 +54,7 @@
         <i class="bi bi-graph-down-arrow f10"></i><i class="bi bi-bar-chart-steps f11"></i><i class="bi bi-diagram-3 f12"></i>
     </div>
 
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="sgr-encabezado d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <h3 class="fw-bold m-0">Gestión {% if usuario.is_superuser and not usuario.rol %}Admin{% else %}{{ usuario.rol|default:"" }}{% endif %}</h3>
         {% if periodo %}<span class="badge bg-light text-dark border px-3 py-2"><i class="bi bi-calendar3 me-1"></i>Periodo: {{ periodo }}</span>{% endif %}
     </div>
@@ -125,8 +125,8 @@
 
                 <div class="card-body p-4 d-flex flex-column gap-4 flex-grow-1">
 
-                    <!-- Zona A: Indicadores numéricos clave -->
-                    <div class="row g-3">
+                    <!-- Zona A: Indicadores numéricos clave (tarjetas de color, sgr-panel.css) -->
+                    <div class="row g-3 kpi-color">
                         {% if tipo_tablero == 'administrativo' %}
                         <div class="col-sm-6 col-xl-3">
                             <div class="indicador h-100">
@@ -241,6 +241,9 @@
                         </div>
                     </div>
 
+                    {# Zona B2: lo propio de cada perfil (Administrador, Coordinador y Delegado), que antes era la pestaña Resumen #}
+                    {% if tipo_tablero != 'administrativo' %}{% include plantilla_tablero %}{% endif %}
+
                     {% if ranking_cargo %}
                     <div class="border rounded p-3">
                         <h6 class="fw-bold small mb-3"><i class="bi bi-trophy me-1 text-warning"></i>Avance Actual: {{ usuario.cargo }}</h6>
@@ -309,9 +312,16 @@
                 {% if vista_global %}Actividades{% elif usuario.es_delegado %}Gestiones y actividades{% else %}Mis actividades{% endif %}
             </h4>
         </div>
-        <span class="badge bg-light text-dark border">
-            {% if vista_global %}{{ delegacion_actual|default:"Todas las delegaciones" }}{% else %}{{ usuario.delegacion|default:"Gestión actual" }}{% endif %}
-        </span>
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-light text-dark border">
+                {% if vista_global %}{{ delegacion_actual|default:"Todas las delegaciones" }}{% else %}{{ usuario.delegacion|default:"Gestión actual" }}{% endif %}
+            </span>
+            {% if muestra_mis_actividades and usuario.puede_agregar_actividad %}
+            <a href="{% url 'actividades:actividad_crear' %}" class="btn btn-muni btn-sm">
+                <i class="bi bi-plus-circle me-1"></i>{% if usuario.es_delegado %}Agregar Gestión{% else %}Agregar Actividad{% endif %}
+            </a>
+            {% endif %}
+        </div>
     </div>
 
     <!-- 2. FILA INFERIOR (ANCHO COMPLETO): Tabla y vistas de Actividades -->
@@ -341,7 +351,7 @@
 
                 {% if ve_delegacion %}
                 <li class="nav-item" role="presentation">
-                    <button class="nav-link text-nowrap {% if activa == 'delegacion' or vista_global and activa != 'pendientes' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#tab-delegacion" data-pestana="delegacion" type="button" role="tab">
+                    <button class="nav-link text-nowrap {% if activa == 'delegacion' %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#tab-delegacion" data-pestana="delegacion" type="button" role="tab">
                         <i class="bi bi-clipboard-check me-1"></i>{% if vista_global %}Listado general{% else %}Mi delegación{% endif %}
                     </button>
                 </li>
@@ -352,13 +362,6 @@
         <div class="tab-content card-body p-0">
             {% if muestra_mis_actividades %}
             <div class="tab-pane fade {% if activa == 'mias' or activa == 'resumen' and tipo_tablero == 'administrativo' %}show active{% endif %}" id="tab-mias" role="tabpanel">
-                {% if usuario.puede_agregar_actividad %}
-                <div class="d-flex justify-content-end p-3 border-bottom">
-                    <a href="{% url 'actividades:actividad_crear' %}" class="btn btn-muni btn-sm">
-                        <i class="bi bi-plus-circle me-1"></i>{% if usuario.es_delegado %}Agregar Gestión{% else %}Agregar Actividad{% endif %}
-                    </a>
-                </div>
-                {% endif %}
                 {% include 'actividades/components/tabla_actividades.html' with filas=mis_actividades vacio="Todavía no registra actividades." %}
             </div>
 
@@ -434,7 +437,7 @@
             {% endif %}
 
             {% if ve_delegacion %}
-            <div class="tab-pane fade {% if activa == 'delegacion' or vista_global and activa != 'pendientes' %}show active{% endif %}" id="tab-delegacion" role="tabpanel">
+            <div class="tab-pane fade {% if activa == 'delegacion' %}show active{% endif %}" id="tab-delegacion" role="tabpanel">
                 <div class="d-flex flex-wrap align-items-end gap-2 p-3 border-bottom">
                     <form method="get" class="d-flex flex-wrap align-items-end gap-2 flex-grow-1" id="filtro_delegacion">
                         <input type="hidden" name="pestana" value="delegacion">
@@ -505,5 +508,5 @@
 
 {% block extra_js %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<script src="{% static 'js/graficos.js' %}?v=2026-11-25"></script>
+<script src="{% static 'js/graficos.js' %}?v=2026-12-01"></script>
 {% endblock %}

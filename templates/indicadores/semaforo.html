@@ -5,7 +5,7 @@
 
 {% block content %}
 <main class="container-fluid p-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div class="sgr-encabezado d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h3 class="fw-bold mb-0"><i class="bi bi-stoplights me-2 text-danger"></i>Semáforo: Seguimiento de Avance al Día</h3>
             {% if periodo %}<small class="text-muted">{{ periodo }} · día {{ dias_transcurridos }} de {{ periodo.dias_computables }} · evaluado el {% now "d/m/Y" %}</small>{% endif %}
@@ -236,5 +236,5 @@
 
 {% block extra_js %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<script src="{% static 'js/graficos.js' %}?v=2026-11-24"></script>
+<script src="{% static 'js/graficos.js' %}?v=2026-12-01"></script>
 {% endblock %}

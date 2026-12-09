@@ -13,7 +13,7 @@
     var COLOR = { VERDE: '#2E9E5B', AMBAR: '#F2A900', ROJO: '#C41230', '': '#9A9090' };
     var GRIS = '#EEE9E7';
     var movimiento = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    Chart.defaults.font.family = '"Segoe UI", system-ui, -apple-system, sans-serif';
+    Chart.defaults.font.family = 'Poppins, "Segoe UI", system-ui, -apple-system, sans-serif';  // números de los ejes
     Chart.defaults.color = '#6b6262';
     if (!movimiento) { Chart.defaults.animation = false; }
 
