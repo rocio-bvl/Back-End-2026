@@ -1,51 +1,50 @@
 {% comment %}
-Resumen del Coordinador (grupo Supervisor) en Mi Gestión: compara las delegaciones entre sí para ver dónde apoyar.
-Las tarjetas de arriba siguen al selector de delegación; la tabla muestra todas y marca la elegida.
+Resumen del Coordinador (grupo Supervisor), dentro de la tarjeta Resumen de Mi Gestión: compara las delegaciones entre
+sí para ver dónde apoyar. Los indicadores de arriba siguen al selector de delegación; la tabla muestra todas y marca
+la elegida. El total de actividades por validar de la comuna va en el encabezado de la tabla.
 {% endcomment %}
-<div class="p-3 p-md-4">
-    <div class="card shadow-sm border-0">
-        <div class="card-header bg-muni text-white fw-bold d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <span>Comparación entre delegaciones</span>
-            <span class="badge bg-light text-dark">Actividades por validar en la comuna: {{ por_validar }}</span>
-        </div>
-        <div class="tarjeta-tabla table-responsive">
-            <table class="table table-hover tabla-sgr tabla-compacta text-center mb-0">
-                <thead>
-                    <tr>
-                        <th class="text-start">DELEGACIÓN</th>
-                        <th>RESPONSABLES</th>
-                        <th>PENDIENTES</th>
-                        <th>POR VALIDAR</th>
-                        <th>PUNTAJE COLECTIVO</th>
-                        <th>SEMÁFORO</th>
-                        <th>VER</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for fila in delegaciones %}
-                    <tr {% if fila.delegacion == delegacion_elegida %}class="table-warning"{% endif %}>
-                        <td class="text-start fw-bold" data-cell="DELEGACIÓN">{{ fila.delegacion }}</td>
-                        <td data-cell="RESPONSABLES">{{ fila.responsables }}</td>
-                        <td data-cell="PENDIENTES">{{ fila.compromisos_pendientes_count }}</td>
-                        <td data-cell="POR VALIDAR">{{ fila.por_validar }}</td>
-                        <td class="fw-bold" data-cell="PUNTAJE COLECTIVO">{{ fila.puntaje_colectivo }}%{% if fila.cumple_colectivo %} <i class="bi bi-check-circle-fill text-success" title="Cumple la meta colectiva"></i>{% endif %}</td>
-                        <td data-cell="SEMÁFORO">
-                            {% if fila.semaforo_color == 'VERDE' %}<span class="badge bg-success">VERDE</span>
-                            {% elif fila.semaforo_color == 'AMBAR' %}<span class="badge bg-warning text-dark">ÁMBAR</span>
-                            {% elif fila.semaforo_color == 'ROJO' %}<span class="badge bg-danger">ROJO</span>
-                            {% else %}<span class="badge bg-secondary">SIN PERIODO</span>{% endif %}
-                        </td>
-                        <td data-cell="VER">
-                            {# El Coordinador elige la delegación con ?delegacion=; Semáforo y Resumen ya la respetan #}
-                            <a href="{% url 'indicadores:semaforo' %}?delegacion={{ fila.delegacion.nombre }}" class="btn btn-sm btn-outline-dark" title="Semáforo de {{ fila.delegacion }}"><i class="bi bi-stoplights"></i></a>
-                            <a href="{% url 'indicadores:resumen_delegacion' %}?delegacion={{ fila.delegacion.nombre }}" class="btn btn-sm btn-outline-dark" title="Resumen de {{ fila.delegacion }}"><i class="bi bi-building-gear"></i></a>
-                        </td>
-                    </tr>
-                    {% empty %}
-                    <tr><td colspan="7" class="text-muted py-3">No hay delegaciones activas.</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+<div class="border rounded overflow-hidden">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 pt-3 pb-2">
+        <h6 class="fw-bold small m-0"><i class="bi bi-building me-1 text-danger"></i>Comparación entre delegaciones</h6>
+        <span class="badge bg-light text-dark border">Por validar en la comuna: {{ por_validar }}</span>
+    </div>
+    <div class="tarjeta-tabla table-responsive">
+        <table class="table table-hover tabla-sgr tabla-compacta text-center mb-0">
+            <thead>
+                <tr>
+                    <th class="text-start">DELEGACIÓN</th>
+                    <th>RESPONSABLES</th>
+                    <th>PENDIENTES</th>
+                    <th>POR VALIDAR</th>
+                    <th>PUNTAJE COLECTIVO</th>
+                    <th>SEMÁFORO</th>
+                    <th>VER</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for fila in delegaciones %}
+                <tr {% if fila.delegacion == delegacion_elegida %}class="table-warning"{% endif %}>
+                    <td class="text-start fw-bold" data-cell="DELEGACIÓN">{{ fila.delegacion }}</td>
+                    <td data-cell="RESPONSABLES">{{ fila.responsables }}</td>
+                    <td data-cell="PENDIENTES">{{ fila.compromisos_pendientes_count }}</td>
+                    <td data-cell="POR VALIDAR">{{ fila.por_validar }}</td>
+                    <td class="fw-bold" data-cell="PUNTAJE COLECTIVO">{{ fila.puntaje_colectivo }}%{% if fila.cumple_colectivo %} <i class="bi bi-check-circle-fill text-success" title="Cumple la meta colectiva"></i>{% endif %}</td>
+                    <td data-cell="SEMÁFORO">
+                        {% if fila.semaforo_color == 'VERDE' %}<span class="badge bg-success">VERDE</span>
+                        {% elif fila.semaforo_color == 'AMBAR' %}<span class="badge bg-warning text-dark">ÁMBAR</span>
+                        {% elif fila.semaforo_color == 'ROJO' %}<span class="badge bg-danger">ROJO</span>
+                        {% else %}<span class="badge bg-secondary">SIN PERIODO</span>{% endif %}
+                    </td>
+                    <td data-cell="VER" class="text-nowrap">
+                        {# El Coordinador elige la delegación con ?delegacion=; Semáforo y Resumen ya la respetan #}
+                        <a href="{% url 'indicadores:semaforo' %}?delegacion={{ fila.delegacion.nombre }}" class="btn btn-sm btn-outline-dark" title="Semáforo de {{ fila.delegacion }}"><i class="bi bi-stoplights"></i></a>
+                        <a href="{% url 'indicadores:resumen_delegacion' %}?delegacion={{ fila.delegacion.nombre }}" class="btn btn-sm btn-outline-dark" title="Resumen de {{ fila.delegacion }}"><i class="bi bi-building-gear"></i></a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" class="text-muted py-3">No hay delegaciones activas.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
 </div>

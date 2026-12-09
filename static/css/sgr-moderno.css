@@ -524,7 +524,7 @@ main hr {
 .tubo-progreso .progress-bar { background: #2E9E5B; border-radius: 999px; }
 .tubo-estado-tarjeta { border-top: 3px solid transparent !important; }
 .tubo-estado-tarjeta.seleccionada { box-shadow: 0 0 0 2px #C41230 !important; }
-.tubo-por-funcionario summary { cursor: pointer; list-style-position: inside; }
+.tubo-filtros { background: #fff; }
 
 /* 17. Tendencia semanal de Mi Gestión: alto fijo para que el gráfico de líneas no crezca con el ancho */
 .grafico-tendencia { position: relative; height: 260px; }
@@ -560,3 +560,9 @@ main hr {
 .sgr-paginacion .page-link { color: #1F1A1A; border-color: #f1ecea; border-radius: 10px !important; margin: 0 .15rem; }
 .sgr-paginacion .page-link:hover { color: #C41230; background: #fdf3f4; }
 .sgr-paginacion .page-item.disabled .page-link { color: #8a8080; background: #fff; }
+
+/* 21. Totales del sistema (Administrador) dentro de la tarjeta Resumen de Mi Gestión */
+.total-sistema { display: flex; align-items: center; gap: .6rem; height: 100%; padding: .7rem .85rem; border-radius: .75rem; background: #faf7f6; }
+.total-sistema i { font-size: 1.1rem; color: #C41230; }
+.total-numero { font-size: 1.25rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.total-texto { font-size: .78rem; color: #6b6262; line-height: 1.2; }

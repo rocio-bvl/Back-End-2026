@@ -259,10 +259,11 @@ class MiGestionUnificadaTest(BaseActividades):
                             ('33333333-3', 'Gestión Delegado'), ('55555555-5', 'Gestión Funcionario')]:
             self.assertContains(self.pagina(rut), titulo, msg_prefix=rut)
 
-    def test_accesos_de_gestion_sobre_las_pestanas_y_sin_titulo(self):
+    def test_accesos_de_gestion_bajo_las_pestanas_y_sin_titulo(self):
+        # mi_gestion.html (versión actual): los accesos de gestión van después de las pestañas de actividades
         url_funcionarios = reverse('users:administracion') + '?pestana=usuarios'
         html = self.pagina('33333333-3').content.decode()
-        self.assertLess(html.index(url_funcionarios), html.index('id="pestanasGestion"'))
+        self.assertGreater(html.index(url_funcionarios), html.index('id="pestanasGestion"'))
         self.assertNotIn('>Mantenedores<', html)
         self.assertNotIn(url_funcionarios, self.pagina('55555555-5').content.decode())
 

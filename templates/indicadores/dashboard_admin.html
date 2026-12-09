@@ -1,16 +1,14 @@
 {% comment %}
-Resumen del Administrador (pestaña Resumen de Mi Gestión): totales de todo el sistema. Los accesos a
-Semáforo, Resumen por delegación y Atrasos de validación van sobre las pestañas (mantenedores.html).
-Las tarjetas de avance de la delegación elegida van arriba, en la cabecera de Mi Gestión.
+Resumen del Administrador: totales de todo el sistema, dentro de la tarjeta Resumen de Mi Gestión
+(actividades/mi_gestion.html, junto a los datos del usuario). "Por validar" ya está en los indicadores de arriba.
 {% endcomment %}
-<div class="p-3 p-md-4">
-    <h6 class="fw-bold mb-3">Totales del sistema</h6>
-    <div class="row g-3">
-        <div class="col-6 col-lg-2"><div class="sgr-dato h-100"><span class="sgr-dato-etiqueta">Usuarios activos</span><span class="sgr-dato-valor">{{ total_usuarios }}</span></div></div>
-        <div class="col-6 col-lg-2"><div class="sgr-dato h-100"><span class="sgr-dato-etiqueta">Delegaciones</span><span class="sgr-dato-valor">{{ total_delegaciones }}</span></div></div>
-        <div class="col-6 col-lg-2"><div class="sgr-dato h-100"><span class="sgr-dato-etiqueta">Actividades del periodo</span><span class="sgr-dato-valor">{{ total_actividades }}</span></div></div>
-        <div class="col-6 col-lg-2"><div class="sgr-dato h-100"><span class="sgr-dato-etiqueta">Por validar</span><span class="sgr-dato-valor">{{ por_validar }}</span></div></div>
-        <div class="col-6 col-lg-2"><div class="sgr-dato h-100"><span class="sgr-dato-etiqueta">Atenciones sociales</span><span class="sgr-dato-valor">{{ total_atenciones }}</span></div></div>
-        <div class="col-6 col-lg-2"><div class="sgr-dato h-100"><span class="sgr-dato-etiqueta">Metas del periodo</span><span class="sgr-dato-valor">{{ total_metas }}</span></div></div>
+<div class="border rounded p-3">
+    <h6 class="fw-bold small mb-3"><i class="bi bi-grid-3x3-gap me-1 text-danger"></i>Totales del sistema</h6>
+    <div class="row g-2 resumen-totales">
+        <div class="col-6 col-md-4 col-xxl"><div class="total-sistema"><i class="bi bi-people"></i><span class="total-numero">{{ total_usuarios }}</span><span class="total-texto">Usuarios activos</span></div></div>
+        <div class="col-6 col-md-4 col-xxl"><div class="total-sistema"><i class="bi bi-geo-alt"></i><span class="total-numero">{{ total_delegaciones }}</span><span class="total-texto">Delegaciones</span></div></div>
+        <div class="col-6 col-md-4 col-xxl"><div class="total-sistema"><i class="bi bi-list-check"></i><span class="total-numero">{{ total_actividades }}</span><span class="total-texto">Actividades del periodo</span></div></div>
+        <div class="col-6 col-md-6 col-xxl"><div class="total-sistema"><i class="bi bi-person-vcard"></i><span class="total-numero">{{ total_atenciones }}</span><span class="total-texto">Atenciones sociales</span></div></div>
+        <div class="col-12 col-md-6 col-xxl"><div class="total-sistema"><i class="bi bi-bullseye"></i><span class="total-numero">{{ total_metas }}</span><span class="total-texto">Metas del periodo</span></div></div>
     </div>
 </div>

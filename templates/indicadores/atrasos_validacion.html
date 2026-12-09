@@ -5,8 +5,10 @@
 {% block content %}
 {# Reporte para el Administrador y el Coordinador: qué tan al día está cada delegado con la validación #}
 <main class="container-fluid px-md-4 py-4">
+    <div class="sgr-encabezado mb-4">
     <h3 class="fw-bold mb-1"><i class="bi bi-hourglass-bottom me-2 text-danger"></i>Atrasos de validación por delegado</h3>
-    <p class="text-muted small mb-4">Evidencias agregadas que todavía esperan la validación del delegado{% if periodo %}, y tiempo de respuesta en el {{ periodo }}{% endif %}. En rojo, las que llevan {{ dias_alerta }} días o más.</p>
+    <p class="text-muted small mb-0">Evidencias agregadas que todavía esperan la validación del delegado{% if periodo %}, y tiempo de respuesta en el {{ periodo }}{% endif %}. En rojo, las que llevan {{ dias_alerta }} días o más.</p>
+    </div>
 
     <div class="tarjeta-tabla table-responsive">
         <table class="table table-hover tabla-sgr text-center">

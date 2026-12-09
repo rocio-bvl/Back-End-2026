@@ -215,9 +215,9 @@ def mi_gestion(request):
     # Tablero del perfil (lo que antes era Indicadores): tarjetas de avance y pestaña Resumen
     from IndicadoresApp.views import datos_tablero, comparacion_delegaciones
     data.update(datos_tablero(request))
-    # Pestaña abierta (?pestana=): solo una de las que tiene el perfil; si no, la primera. El Funcionario no
-    # tiene Resumen: sus accesos rápidos van sobre las pestañas y abre en Mis actividades
-    disponibles = [] if data['tipo_tablero'] == 'administrativo' else ['resumen']
+    # Pestaña abierta (?pestana=): solo una de las que tiene el perfil; si no, la primera. El Resumen va arriba,
+    # fuera de las pestañas: si quedara como opción, el Delegado abriría la página sin ninguna pestaña activa
+    disponibles = []
     if data['muestra_mis_actividades']:
         disponibles += ['mias', 'pendientes']
     if not vista_global:
