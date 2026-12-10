@@ -1,6 +1,6 @@
 # SGR: Sistema de Gestión de Resultados, Municipalidad de La Serena
 
-Aplicación web en Django para registrar la gestión territorial de los funcionarios municipales: actividades con evidencia, compromisos del Tubo de Trabajo, registro de atenciones sociales, verificación de la ejecución, metas trimestrales con semáforo de cumplimiento y auditoría de cambios.
+Aplicación web en Django para registrar y medir la gestión territorial de los funcionarios municipales: actividades con evidencia, compromisos con fecha, Tubo de Trabajo para lo que depende de terceros, atenciones sociales, verificación, metas trimestrales con semáforo y auditoría de cambios.
 
 Todas las operaciones se hacen desde pantallas propias del sistema (Django Templates). Django Admin queda solo como herramienta técnica del superusuario.
 
@@ -256,14 +256,14 @@ docker compose exec web python manage.py collectstatic --noinput
 
 ## Roles, grupos y permisos
 
-Cada rol del negocio queda unido a un grupo de Django con el nombre de perfil que pide la evaluación. Los permisos de cada grupo están en `PERMISOS_POR_GRUPO` (`UsuarioApp/choices.py`).
+Cada rol del negocio queda unido a un grupo de Django. Los permisos de cada grupo están en `PERMISOS_POR_GRUPO` (`UsuarioApp/choices.py`).
 
 | Rol del SGR | Grupo de Django | Nivel |
 |---|---|---|
 | Admin | Administrador | Acceso total (superusuario) |
-| Coordinador | Supervisor | Define metas y ponderaciones; gestiona delegaciones, territorios y usuarios; supervisa todas las delegaciones y ve la auditoría |
-| Delegado | Delegado | Gestiona su delegación y sus funcionarios; registra sus propias gestiones, valida evidencias y asigna encargados |
-| Funcionario | Administrativo | Solo lo propio: actividades y atenciones sociales |
+| Coordinador | Supervisor | Define metas y ponderaciones; supervisa todas las delegaciones |
+| Delegado | Delegado | Gestiona su delegación |
+| Funcionario | Administrativo | Solo lo propio |
 
 Además de los permisos que Django crea por modelo (`add_`, `change_`, `delete_`, `view_`), hay dos permisos propios: `ActividadesApp.validar_evidencia` y `ActividadesApp.asignar_encargado`.
 
@@ -428,15 +428,15 @@ Endpoints (JSON, solo usuarios autenticados con acceso):
 python manage.py test
 ```
 
-281 pruebas con `django.test`, sobre una base temporal. Cubren login, grupos y permisos, protección de vistas, recuperación de contraseña, tableros por perfil, mantenedores, buscadores, transacciones y auditoría.
+300 pruebas con `django.test`, sobre una base temporal. Cubren login y bloqueo, contraseña temporal, grupos y permisos, protección de vistas, recuperación de contraseña, tableros por perfil, mantenedores, reglas de la Municipalidad, Hitos, Tubo de Trabajo, tendencia semanal, transacciones y auditoría.
 
 ## Estructura del proyecto
 
 | App | Contenido |
 |---|---|
-| `UsuarioApp` | Usuarios, roles, delegaciones, cargos, catálogos, login, recuperación de contraseña, Administración y comando `crear_grupos` |
-| `IndicadoresApp` | Periodos, metas, ponderaciones, semáforo, resumen por delegación, ausencias, felicitaciones, reclamos y tableros |
-| `ActividadesApp` | Actividades, evidencias, validación, territorios, Tubo de Trabajo y gestión social: organizaciones, solicitantes, representantes y atenciones sociales |
+| `UsuarioApp` | Usuarios, roles, delegaciones, cargos, catálogos, login, contraseña temporal, recuperación de contraseña, Administración y comando `crear_grupos` |
+| `IndicadoresApp` | Periodos, metas, ponderaciones, semáforo, tendencia semanal, resumen por delegación, ausencias, felicitaciones y reclamos, y comandos `respaldar_bd` y `alerta_semaforo` |
+| `ActividadesApp` | Actividades, compromisos, Hitos, Tubo de Trabajo, evidencias, verificación, territorios y gestión social: organizaciones, solicitantes, representantes y atenciones |
 | `AuditoriaApp` | Bitácora de cambios y accesos denegados |
 | `ChatbotApp` | Asistente de chat con IA: modelos `MensajeChat`, `DocumentoConocimiento` y `EventoChatbot`, cliente del proveedor, RAG, guardrails, caché por usuario, endpoints JSON, widget, JS y CSS |
 | `config` | Configuración del proyecto (lee el `.env`) |
