@@ -24,7 +24,7 @@ El proyecto se levanta con tres servicios definidos en `docker-compose.yml`:
 |---|---|---|
 | `db` | `mariadb:10.11` | Base de datos; persiste en el volumen `mariadb_data` |
 | `web` | `Dockerfile` (Python 3.11) | Django con Gunicorn en el puerto interno `8000` |
-| `nginx` | `nginx:alpine` | Publica los puertos `80` y `443`, sirve estáticos y multimedia |
+| `nginx` | `nginx:alpine` | Publica los puertos `80` y `443` y sirve los estáticos; la multimedia pasa por la vista protegida de Django |
 
 ### Requisitos
 
@@ -43,9 +43,11 @@ cd Back-End-2026
 
 > `main` no incluye `Dockerfile`, `docker-compose.yml` ni `nginx/`. Para desplegar con Docker se debe usar la rama `produccion`.
 
-### 2. Crear el certificado SSL
+### 2. Certificado SSL
 
-`docker-compose.yml` monta `./nginx/ssl` en el contenedor y `nginx/default.conf` espera `selfsigned.crt` y `selfsigned.key`. Los certificados no vienen en el repositorio porque `.gitignore` excluye `*.crt` y `*.key`; hay que generarlos antes de levantar los servicios:
+Hay dos alternativas. La recomendada es **Let's Encrypt** (paso 2b): `nginx/default.conf` ya viene preparado para el dominio `srg-laserena.ddns.net`. Si va a usar otro dominio, edite `server_name` y las rutas `ssl_certificate` y `ssl_certificate_key` de `nginx/default.conf` antes de levantar Nginx.
+
+La alternativa es un **certificado autofirmado**. `docker-compose.yml` monta `./nginx/ssl` en `/etc/nginx/ssl`, pero `nginx/default.conf` no usa esa ruta por defecto: para usarla, cambie las rutas de los certificados a `/etc/nginx/ssl/selfsigned.crt` y `/etc/nginx/ssl/selfsigned.key`. Los certificados no se versionan porque `.gitignore` excluye `*.crt` y `*.key`:
 
 ```
 mkdir -p nginx/ssl
@@ -55,7 +57,7 @@ openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
   -subj "/CN=localhost"
 ```
 
-Para un dominio o una IP pública, cambie `CN=localhost` por el nombre correspondiente. Al ser un certificado autofirmado, el navegador mostrará una advertencia que se debe aceptar.
+Para un dominio o una IP pública, cambie `CN=localhost` por el nombre correspondiente. Al ser un certificado autofirmado, el navegador mostrará una advertencia que se debe aceptar. Si usa Let's Encrypt, no ejecute este paso.
 
 ### 2b. Certificado Let's Encrypt (HTTPS sin advertencias)
 
@@ -77,6 +79,8 @@ Para otro dominio o correo:
 ```
 sudo DOMAIN=otro.ddns.net EMAIL=correo@ejemplo.cl bash scripts/init-letsencrypt.sh
 ```
+
+El script solo emite el certificado. Recuerde cambiar también `server_name` y las rutas `ssl_certificate`/`ssl_certificate_key` en `nginx/default.conf` para que Nginx use el nuevo dominio.
 
 ### 3. Configurar las variables de entorno
 
@@ -424,11 +428,32 @@ Endpoints (JSON, solo usuarios autenticados con acceso):
 
 ## Pruebas automatizadas
 
+Con Docker Compose, desde la raíz del repositorio:
+
+```
+docker compose exec web python manage.py test
+```
+
+Si se ejecuta sin Docker, con el entorno virtual activo:
+
 ```
 python manage.py test
 ```
 
-300 pruebas con `django.test`, sobre una base temporal. Cubren login y bloqueo, contraseña temporal, grupos y permisos, protección de vistas, recuperación de contraseña, tableros por perfil, mantenedores, reglas de la Municipalidad, Hitos, Tubo de Trabajo, tendencia semanal, transacciones y auditoría.
+Son 520 funciones de prueba con `django.test`, sobre una base temporal. Cubren login y bloqueo, contraseña temporal, grupos y permisos, protección de vistas, recuperación de contraseña, tableros por perfil, mantenedores, reglas de la Municipalidad, Hitos, Tubo de Trabajo, tendencia semanal, transacciones y auditoría.
+
+## Dependencias opcionales de seguridad
+
+`requirements.txt` incluye cuatro dependencias que **no están activadas** en `settings.py`. Actívelas solo después de configurarlas y probarlas:
+
+| Dependencia | Para qué sirve | Activación mínima |
+|---|---|---|
+| `argon2-cffi` | Hash de contraseñas con Argon2 | Agregar `PASSWORD_HASHERS` con `Argon2PasswordHasher` en primer lugar. |
+| `django-axes` | Bloqueo por intentos fallidos | Agregar `axes` a `INSTALLED_APPS`, `AxesMiddleware` y `AxesStandaloneBackend`; ejecutar migraciones. |
+| `sentry-sdk` | Reporte de errores en producción | Inicializar con `SENTRY_DSN`, sin enviar datos personales. |
+| `django-cleanup` | Borrar archivos al eliminar o reemplazar un modelo | Agregar `django_cleanup.apps.CleanupConfig` después de las apps con archivos. |
+
+> El SGR ya tiene su propio bloqueo de login en `UsuarioApp`. No active `django-axes` sin decidir antes cuál de los dos mecanismos conservará.
 
 ## Estructura del proyecto
 
