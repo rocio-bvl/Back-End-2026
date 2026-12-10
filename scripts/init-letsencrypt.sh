@@ -3,14 +3,10 @@
 # Emite un certificado Let's Encrypt para el dominio del sitio y deja nginx
 # sirviendo HTTPS sin advertencias. Se puede ejecutar varias veces: si el
 # certificado ya existe, solo reinicia los servicios.
-#
-# Uso normal (en el servidor, desde la raíz del repositorio):
-#   sudo bash scripts/init-letsencrypt.sh
-#
 set -euo pipefail
 
 DOMAIN="${DOMAIN:-srg-laserena.ddns.net}"
-EMAIL="${EMAIL:-sgr.laserena@gmail.com}"
+EMAIL="${EMAIL:-srg.laserena@gmail.com}"
 STAGING="${STAGING:-0}"
 
 cd "$(dirname "$0")/.."

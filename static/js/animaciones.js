@@ -35,33 +35,53 @@
     if ('IntersectionObserver' in window) {
         var elementos = document.querySelectorAll('main .card, main .tarjeta-tabla, main .alert');
 
-        var observador = new IntersectionObserver(function (entradas) {
-            entradas.forEach(function (entrada) {
-                if (!entrada.isIntersecting) {
+        var revelar = function (elemento) {
+            elemento.classList.add('sgr-visible');
+            observador.unobserve(elemento);  // cada elemento se anima una sola vez
+            // Terminada la entrada se quitan las clases: así el retraso escalonado no frena después la
+            // elevación al pasar el mouse ni las transiciones propias de la tarjeta
+            elemento.addEventListener('transitionend', function limpiar(evento) {
+                if (evento.propertyName !== 'transform') {
                     return;
                 }
-                var elemento = entrada.target;
-                elemento.classList.add('sgr-visible');
-                observador.unobserve(elemento);  // cada elemento se anima una sola vez
-                // Terminada la entrada se quitan las clases: así el retraso escalonado no frena después la
-                // elevación al pasar el mouse ni las transiciones propias de la tarjeta
-                elemento.addEventListener('transitionend', function limpiar(evento) {
-                    if (evento.propertyName !== 'transform') {
-                        return;
-                    }
-                    elemento.classList.remove('sgr-revelar', 'sgr-visible');
-                    elemento.style.removeProperty('--sgr-retraso');
-                    elemento.removeEventListener('transitionend', limpiar);
-                });
+                elemento.classList.remove('sgr-revelar', 'sgr-visible');
+                elemento.style.removeProperty('--sgr-retraso');
+                elemento.removeEventListener('transitionend', limpiar);
             });
-        }, { threshold: 0.08 });  // basta con que se vea el 8% del elemento
+        };
 
+        // threshold 0: basta con que se vea cualquier píxel. Con 0.08, una tabla larga de celular
+        // (las filas se apilan y superan la altura de la pantalla) nunca alcanzaba el umbral y quedaba
+        // con opacity: 0, aunque los datos sí estaban en el HTML.
+        var observador = new IntersectionObserver(function (entradas) {
+            entradas.forEach(function (entrada) {
+                if (entrada.isIntersecting) {
+                    revelar(entrada.target);
+                }
+            });
+        }, { threshold: 0 });
+
+        var altoMaximo = window.innerHeight * 1.2;
         elementos.forEach(function (elemento, indice) {
+            // Las tablas/tarjetas más altas que la pantalla no se ocultan: el observer podría no
+            // alcanzarlas nunca en celular y dejarían los datos invisibles.
+            if (elemento.offsetHeight > altoMaximo) {
+                return;
+            }
             elemento.classList.add('sgr-revelar');
             // Escalonado: 0, 70, 140 y 210 ms, y se repite (las tarjetas van de a 4 por fila)
             elemento.style.setProperty('--sgr-retraso', (indice % 4) * 70 + 'ms');
             observador.observe(elemento);
         });
+
+        // Respaldo: si el observer no dispara (navegador antiguo, cambio de pestaña, etc.), nada queda oculto.
+        setTimeout(function () {
+            elementos.forEach(function (elemento) {
+                if (elemento.classList.contains('sgr-revelar') && !elemento.classList.contains('sgr-visible')) {
+                    revelar(elemento);
+                }
+            });
+        }, 1500);
     }
 
     // 2. Conteo de los números de las tarjetas ---------------------------------------------------------------
