@@ -3,7 +3,8 @@ from datetime import date, timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Q, F, Value
+from django.core.paginator import Paginator
+from django.db.models import Q, F, Value, ProtectedError
 from django.db.models.functions import Replace
 from django.http import JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
@@ -13,9 +14,9 @@ from django.utils import timezone
 from ActividadesApp.choices import ESTADOS_PENDIENTES, MAX_GESTIONES_ATENCION, estados_tubo, ESTADOS_TUBO_ELEGIBLES
 # validar_imagen se importa aquí porque las pruebas la usan como ActividadesApp.views.validar_imagen
 from ActividadesApp.forms import (ActividadForm, EvidenciaForm, FechaRealizacionForm, ComentarioForm, EncargadoForm,
-                                AtencionForm, solicitudes_para, validar_imagen)
+                                AtencionForm, OrganizacionForm, solicitudes_para, validar_imagen)
 from ActividadesApp.models import (Actividad, Evidencia, Validacion, AtencionSocial, ComentarioActividad,
-                                Territorio, Solicitante, DIAS_POR_VENCER)
+                                Territorio, Solicitante, Organizacion, DIAS_POR_VENCER)
 from AuditoriaApp.registro import registrar_auditoria
 from IndicadoresApp.calculos import indicadores_usuario, total_ponderado, ranking_cargo
 from IndicadoresApp.models import periodo_vigente, estado_medicion
@@ -1015,6 +1016,157 @@ def gestion_social(request):
         'delegacion_actual': nombre,
     }
     return render(request, 'actividades/gestion_social.html', data)
+
+
+def puede_gestionar_organizacion(usuario, organizacion):
+    """Admin y Coordinador gestionan todas; el Delegado, solo las de su propia delegación."""
+    if usuario.tiene_rol(['Admin', 'Coordinador']):
+        return True
+    return (usuario.es_delegado() and usuario.delegacion_id is not None
+            and organizacion.delegacion_id == usuario.delegacion_id)
+
+
+def resumen_organizacion(organizacion):
+    """Texto breve para la auditoría: qué organización, delegación y estado se modificó."""
+    return (f"{organizacion.nombre} | {organizacion.delegacion or 'Sin delegación'} | "
+            f"{organizacion.get_estado_display()} | PJ {organizacion.numero_registro_pj}")
+
+
+@login_required
+def organizaciones(request):
+    """Listado y gestión de organizaciones comunitarias (juntas de vecinos, clubes y agrupaciones).
+    Admin y Coordinador ven todas o la delegación que elijan; el Delegado, exclusivamente la suya.
+    El Funcionario no tiene acceso a esta sección."""
+    if not request.user.tiene_rol(['Admin', 'Coordinador', 'Delegado']):
+        return acceso_denegado(request, 'Organizaciones')
+
+    es_administracion = request.user.tiene_rol(['Admin', 'Coordinador'])
+    consulta = Organizacion.objects.select_related('delegacion').order_by('nombre')
+    if es_administracion:
+        codigo, delegacion, nombre = delegacion_seleccionada(request)
+    elif request.user.delegacion_id:
+        delegacion = request.user.delegacion
+        codigo, nombre = delegacion.nombre, str(delegacion)
+    else:
+        delegacion = None
+        codigo, nombre = 'GENERAL', 'General'
+
+    if delegacion is not None:
+        consulta = consulta.filter(delegacion=delegacion)
+    elif not es_administracion:
+        # Un Delegado sin delegación asignada no debe ver organizaciones de toda la municipalidad.
+        consulta = consulta.none()
+
+    estado_filtro = request.GET.get('estado', 'ACTIVO').upper()
+    if estado_filtro not in ('ACTIVO', 'INACTIVO', 'TODOS'):
+        estado_filtro = 'ACTIVO'
+    if estado_filtro != 'TODOS':
+        consulta = consulta.filter(estado=estado_filtro)
+
+    texto = request.GET.get('q', '').strip()
+    if texto:
+        consulta = consulta.filter(Q(nombre__icontains=texto) | Q(domicilio_legal__icontains=texto)
+                                   | Q(numero_registro_pj__icontains=texto))
+
+    paginador = Paginator(consulta, 50)
+    pagina = paginador.get_page(request.GET.get('page'))
+    for organizacion in pagina:
+        organizacion.puede_editar = puede_gestionar_organizacion(request.user, organizacion)
+        organizacion.puede_desactivar = organizacion.puede_editar and organizacion.estado == 'ACTIVO'
+        # Activar queda reservado a Admin y Coordinador; el Delegado solo desactiva.
+        organizacion.puede_activar = es_administracion and organizacion.estado == 'INACTIVO'
+        organizacion.puede_eliminar = es_administracion
+
+    data = {
+        'page_obj': pagina,
+        'q': texto,
+        'delegacion_actual': nombre,
+        'codigo_delegacion': codigo,
+        'estado_filtro': estado_filtro,
+        'total': paginador.count,
+    }
+    return render(request, 'actividades/organizaciones.html', data)
+
+
+@login_required
+def organizacion_editar(request, pk):
+    """Edita una organización. Admin y Coordinador editan cualquiera; el Delegado, solo las de su delegación
+    y sin poder moverla a otra."""
+    organizacion = get_object_or_404(Organizacion, pk=pk)
+    if not puede_gestionar_organizacion(request.user, organizacion):
+        return acceso_denegado(request, 'Editar Organización')
+
+    es_administracion = request.user.tiene_rol(['Admin', 'Coordinador'])
+    antes = resumen_organizacion(organizacion)
+    if request.method == 'POST':
+        form = OrganizacionForm(request.POST, instance=organizacion,
+                                puede_cambiar_delegacion=es_administracion)
+        if form.is_valid():
+            organizacion = form.save(commit=False)
+            if not es_administracion:
+                # El Delegado no puede trasladar la organización fuera de su delegación.
+                organizacion.delegacion = request.user.delegacion
+            organizacion.save()
+            registrar_auditoria(request.user, 'MODIFICACION', 'Organizacion', organizacion.pk,
+                                antes, resumen_organizacion(organizacion))
+            messages.success(request, f"Organización {organizacion.nombre} actualizada.")
+            return redirect('actividades:organizaciones')
+    else:
+        form = OrganizacionForm(instance=organizacion, puede_cambiar_delegacion=es_administracion)
+
+    return render(request, 'actividades/organizacion_form.html', {
+        'form': form,
+        'object': organizacion,
+        'puede_cambiar_delegacion': es_administracion,
+    })
+
+
+@login_required
+def organizacion_estado(request, pk):
+    """Activa o desactiva una organización. El Delegado solo puede desactivar las de su delegación; para
+    volver a activarlas se requiere Admin o Coordinador."""
+    organizacion = get_object_or_404(Organizacion, pk=pk)
+    if not puede_gestionar_organizacion(request.user, organizacion):
+        return acceso_denegado(request, 'Cambiar Estado de Organización')
+    if request.method != 'POST':
+        return redirect('actividades:organizaciones')
+
+    es_administracion = request.user.tiene_rol(['Admin', 'Coordinador'])
+    if organizacion.estado == 'INACTIVO' and not es_administracion:
+        messages.error(request, "Solo el Administrador o el Coordinador pueden activar una organización.")
+        return redirect('actividades:organizaciones')
+
+    antes = resumen_organizacion(organizacion)
+    organizacion.estado = 'INACTIVO' if organizacion.estado == 'ACTIVO' else 'ACTIVO'
+    organizacion.save(update_fields=['estado'])
+    registrar_auditoria(request.user, 'MODIFICACION', 'Organizacion', organizacion.pk,
+                        antes, resumen_organizacion(organizacion))
+    accion = "desactivada" if organizacion.estado == 'INACTIVO' else "activada"
+    messages.success(request, f"Organización {organizacion.nombre} {accion}.")
+    return redirect('actividades:organizaciones')
+
+
+@login_required
+def organizacion_eliminar(request, pk):
+    """Elimina una organización. Solo Admin y Coordinador; el Delegado nunca puede borrar."""
+    organizacion = get_object_or_404(Organizacion, pk=pk)
+    if not request.user.tiene_rol(['Admin', 'Coordinador']):
+        return acceso_denegado(request, 'Eliminar Organización')
+    if request.method != 'POST':
+        return redirect('actividades:organizaciones')
+
+    antes = resumen_organizacion(organizacion)
+    nombre = organizacion.nombre
+    try:
+        organizacion.delete()
+    except ProtectedError:
+        messages.error(request, f"La organización {nombre} tiene registros asociados y no se puede eliminar. "
+                                "Desactívela en su lugar.")
+        return redirect('actividades:organizaciones')
+
+    registrar_auditoria(request.user, 'ELIMINACION', 'Organizacion', pk, antes, '')
+    messages.success(request, f"Organización {nombre} eliminada.")
+    return redirect('actividades:organizaciones')
 
 
 def actividades_vinculables(usuario, atencion):

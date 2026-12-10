@@ -3,6 +3,12 @@ venv/
 
 # Configuración sensible (usar .env.example como plantilla)
 .env
+*.key
+
+# Certificados Let's Encrypt y retos ACME (se generan en el servidor)
+certbot/
+*.pem
+*.crt
 
 # Python
 __pycache__/
@@ -19,3 +25,8 @@ db.sqlite3
 staticfiles/
 # Respaldos de la base de datos (python manage.py respaldar_bd)
 respaldos/
+
+#ChatBot
+logs/
+base datos JJVV sin verificar.xlsx
+

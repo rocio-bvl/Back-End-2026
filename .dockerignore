@@ -1,0 +1,54 @@
+# --- Secretos y configuración local ---
+.env
+.env.*
+!.env.example
+
+# --- Repositorio y metadatos ---
+.git/
+.gitignore
+.github/
+.vscode/
+.idea/
+.DS_Store
+
+# --- Certificados y claves privadas ---
+certbot/
+nginx/ssl/
+*.key
+*.pem
+*.crt
+*.p12
+*.pfx
+
+# --- Entornos virtuales y cachés ---
+venv/
+.venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Datos, respaldos y archivos generados ---
+media/
+staticfiles/
+logs/
+models/
+respaldos/
+*.xlsx
+*.sql
+*.sqlite3
+db.sqlite3
+*.log
+*.bak
+*.tmp
+
+# --- Artefactos de despliegue que no necesita la imagen web ---
+docker-compose*.yml
+scripts/
+
+README.md

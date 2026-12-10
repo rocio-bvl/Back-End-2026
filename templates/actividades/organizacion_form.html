@@ -1,0 +1,90 @@
+{% extends 'base.html' %}
+
+{% block title %}Editar organización | Ilustre Municipalidad de La Serena{% endblock %}
+
+{% block content %}
+<main class="container py-4">
+    <div class="row justify-content-center">
+        <div class="col-lg-9">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-muni-b1 text-white fw-bold py-3">
+                    <i class="bi bi-diagram-3 me-2"></i>Editar organización: {{ object.nombre }}
+                </div>
+                <div class="card-body p-4">
+                    {% if form.non_field_errors %}
+                    <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                    {% endif %}
+
+                    <form method="post" novalidate>
+                        {% csrf_token %}
+                        <div class="row g-3">
+                            <div class="col-md-8">
+                                <label class="form-label fw-semibold" for="{{ form.nombre.id_for_label }}">{{ form.nombre.label }}</label>
+                                {{ form.nombre }}
+                                {% for error in form.nombre.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="{{ form.tipo.id_for_label }}">{{ form.tipo.label }}</label>
+                                {{ form.tipo }}
+                                {% for error in form.tipo.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-semibold" for="{{ form.domicilio_legal.id_for_label }}">{{ form.domicilio_legal.label }}</label>
+                                {{ form.domicilio_legal }}
+                                {% for error in form.domicilio_legal.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="{{ form.delegacion.id_for_label }}">{{ form.delegacion.label }}</label>
+                                {{ form.delegacion }}
+                                {% for error in form.delegacion.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                                {% if not puede_cambiar_delegacion %}
+                                <div class="form-text">Como Delegado, la organización se mantiene en su delegación.</div>
+                                {% endif %}
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="{{ form.socios_activos.id_for_label }}">{{ form.socios_activos.label }}</label>
+                                {{ form.socios_activos }}
+                                {% for error in form.socios_activos.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="{{ form.fecha_constitucion.id_for_label }}">{{ form.fecha_constitucion.label }}</label>
+                                {{ form.fecha_constitucion }}
+                                {% for error in form.fecha_constitucion.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="{{ form.numero_registro_pj.id_for_label }}">{{ form.numero_registro_pj.label }}</label>
+                                {{ form.numero_registro_pj }}
+                                {% for error in form.numero_registro_pj.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="{{ form.fecha_inscripcion.id_for_label }}">{{ form.fecha_inscripcion.label }}</label>
+                                {{ form.fecha_inscripcion }}
+                                {% for error in form.fecha_inscripcion.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold" for="{{ form.numero_registro_directorio.id_for_label }}">{{ form.numero_registro_directorio.label }}</label>
+                                {{ form.numero_registro_directorio }}
+                                {% for error in form.numero_registro_directorio.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                            </div>
+                        </div>
+
+                        <div class="alert alert-light border mt-4 mb-0 small">
+                            <i class="bi bi-info-circle me-1"></i>
+                            Estado actual: <strong>{{ object.get_estado_display }}</strong>.
+                            Para activar o desactivar la organización use el botón correspondiente en el listado.
+                        </div>
+
+                        <hr class="my-4">
+                        <div class="d-flex justify-content-end gap-2">
+                            <a href="{% url 'actividades:organizaciones' %}" class="btn btn-outline-secondary">Cancelar</a>
+                            <button type="submit" class="btn btn-muni fw-bold px-4">
+                                <i class="bi bi-save me-1"></i>Guardar cambios
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+{% endblock %}
