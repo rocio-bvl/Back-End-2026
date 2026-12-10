@@ -9,7 +9,7 @@ Integrantes: Juliet Araya y Rocío Vásquez.
 
 ## Tecnologías
 
-- Python 3.11 y Django 4.2 LTS
+- Python 3.11 y Django 5.2.20
 - MariaDB 10.11 en contenedor y `mysqlclient`
 - Docker y Docker Compose: Gunicorn como servidor de aplicación y Nginx como proxy inverso con HTTPS
 - Bootstrap 5.3, Bootstrap Icons, SweetAlert2 y framework visual de la Municipalidad de La Serena
