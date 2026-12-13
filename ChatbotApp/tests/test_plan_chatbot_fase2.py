@@ -19,7 +19,7 @@ from ChatbotApp.cliente_ia import ErrorProveedorIA, MENSAJE_ERROR, PROMPT_SISTEM
 from ChatbotApp.guardrails import MENSAJE_INYECCION, detectar_inyeccion, sanear_salida
 from ChatbotApp.models import DocumentoConocimiento, EventoChatbot, MensajeChat
 from ChatbotApp.rag import construir_contexto, contexto_datos, recuperar_documentos
-from ChatbotApp.test_plan_chatbot import (
+from ChatbotApp.tests.test_plan_chatbot import (
     BaseChatbotTest, CHATBOT_DE_PRUEBA, RespuestaFalsa, enviar,
 )
 from UsuarioApp.models import Catalogo, Delegacion
