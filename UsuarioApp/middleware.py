@@ -6,6 +6,7 @@ libres esa pantalla, cerrar sesión y los archivos estáticos. Con CONTRASENA_TE
 from django.conf import settings
 from django.shortcuts import redirect
 from django.urls import reverse
+from django.utils.cache import add_never_cache_headers
 
 
 class CambioClaveObligatorioMiddleware:
@@ -20,3 +21,22 @@ class CambioClaveObligatorioMiddleware:
             if not request.path.startswith(libres):
                 return redirect('users:cambiar_clave')
         return self.get_response(request)
+
+
+class SinCachePrivadaMiddleware:
+    """Las pantallas de un usuario con sesión no se guardan en la caché del navegador (Cache-Control: no-store).
+
+    Sin esto, al volver con el botón "Atrás" el navegador podía mostrar la versión anterior de una pantalla (por
+    ejemplo, la lista sin la actividad recién agregada o la meta con su valor antiguo), como si el cambio no se hubiera
+    guardado. También evita que, en un computador compartido, alguien vea datos con "Atrás" después de cerrar sesión.
+    No toca las respuestas que ya traen su propio Cache-Control (por ejemplo, las fotos de evidencia)."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        respuesta = self.get_response(request)
+        usuario = getattr(request, 'user', None)
+        if usuario is not None and usuario.is_authenticated and not respuesta.has_header('Cache-Control'):
+            add_never_cache_headers(respuesta)
+        return respuesta

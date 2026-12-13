@@ -37,8 +37,9 @@ def iniciar_sesion(request):
         rut = datos['username']
         usuario = Usuario.objects.filter(username=rut).first()
         form = AuthenticationForm(request, data=datos)
-        # Límite de intentos (OWASP A07): con el RUT bloqueado ni siquiera se revisa la contraseña
-        bloqueo = minutos_bloqueo_restantes(rut, usuario) if rut else 0
+        # Límite de intentos (OWASP A07), por IP: con el RUT bloqueado desde esta IP (o la IP bloqueada) ni siquiera
+        # se revisa la contraseña. Desde otro equipo, el dueño de la cuenta sigue entrando
+        bloqueo = minutos_bloqueo_restantes(request, rut, usuario) if rut else 0
         if bloqueo:
             registrar_bloqueo(request, rut)
         elif form.is_valid():
@@ -53,7 +54,7 @@ def iniciar_sesion(request):
                                     "Intente de nuevo en unos minutos o avise al Administrador.")
         elif rut:
             registrar_fallo(request, rut, 'Contraseña incorrecta o RUT no registrado')
-            bloqueo = minutos_bloqueo_restantes(rut, usuario)
+            bloqueo = minutos_bloqueo_restantes(request, rut, usuario)
     else:
         form = AuthenticationForm(request)
 

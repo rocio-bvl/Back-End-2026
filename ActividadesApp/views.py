@@ -26,10 +26,22 @@ from UsuarioApp.models import Usuario
 
 
 # ---------------------------------------------------------------------------
+# Concurrencia: dos personas modificando la misma actividad a la vez
+# ---------------------------------------------------------------------------
+def actividad_para_modificar(request, pk):
+    """La actividad que una vista va a modificar. En un POST se lee con SELECT ... FOR UPDATE: la fila queda
+    bloqueada hasta que termina la petición (ATOMIC_REQUESTS), así dos cambios simultáneos se hacen uno después del
+    otro y el segundo ve lo que guardó el primero. Sin esto, MySQL podía abortar uno con un deadlock (error 500) o
+    un cambio podía pisar a otro (por ejemplo, la evidencia borraba el encargado recién asignado)."""
+    actividades = Actividad.objects.select_for_update() if request.method == 'POST' else Actividad.objects
+    return get_object_or_404(actividades, pk=pk)
+
+
+# ---------------------------------------------------------------------------
 # Reglas de acceso a una actividad (las usan las vistas y las plantillas)
 # ---------------------------------------------------------------------------
 def misma_delegacion(usuario, actividad):
-    return usuario.delegacion_id is not None and usuario.delegacion_id == actividad.usuario.delegacion_id
+    return usuario.delegacion_id is not None and usuario.delegacion_id == actividad.delegacion_id
 
 
 def puede_ver_actividad(usuario, actividad):
@@ -56,7 +68,10 @@ def puede_programar(usuario, actividad):
 
 def puede_asignar_encargado(usuario, actividad):
     """El Administrador y el Delegado (en su delegación) asignan o cambian el encargado de una actividad sin evidencia.
-    El Funcionario y el Coordinador no: ROLES_ASIGNAN_ENCARGADO y el permiso asignar_encargado."""
+    El Funcionario y el Coordinador no: ROLES_ASIGNAN_ENCARGADO y el permiso asignar_encargado. Las gestiones del
+    Delegado no se asignan a otro (son suyas y no suman puntaje)."""
+    if actividad.es_gestion:
+        return False
     if not usuario.puede_asignar_encargado() or actividad.estado not in ESTADOS_PENDIENTES + ['RECHAZADA']:
         return False
     if usuario.es_delegado():
@@ -75,11 +90,11 @@ def puede_cambiar_puntaje(usuario, actividad):
 
 
 def candidatos_encargado(usuario, actividad):
-    """Funcionarios activos que se pueden asignar: siempre los de la misma delegación de la actividad (la de quien la
-    registró), así su avance suma en esa delegación. Vale para el Delegado y el Admin."""
+    """Funcionarios activos que se pueden asignar: siempre los de la delegación de la actividad (donde se registró),
+    así su avance suma en esa delegación. Vale para el Delegado y el Admin."""
     funcionarios = Usuario.objects.filter(is_active=True, roles_asignados__rol__codigo='Funcionario').select_related('delegacion')
     # El Delegado, además, solo llega aquí con actividades de su delegación (puede_asignar_encargado)
-    funcionarios = funcionarios.filter(delegacion_id=actividad.usuario.delegacion_id)
+    funcionarios = funcionarios.filter(delegacion_id=actividad.delegacion_id)
     return funcionarios.distinct().order_by('delegacion__nombre', 'first_name', 'last_name')
 
 
@@ -97,7 +112,7 @@ def fila_actividad(actividad, usuario):
         'territorio': actividad.territorio or '-',
         'funcionario': actividad.usuario,
         'encargado': actividad.encargado,
-        'delegacion': actividad.usuario.delegacion or 'General',
+        'delegacion': actividad.delegacion or 'General',
         'depende_externos': actividad.depende_externos,
         'seguimiento': actividad.seguimiento_tubo(),
         'seguimiento_texto': actividad.get_seguimiento_tubo_display(),
@@ -127,7 +142,7 @@ def mi_gestion(request):
     usuario = request.user
     hoy = timezone.localdate()
     periodo = periodo_vigente(hoy)
-    base = Actividad.objects.select_related('item', 'usuario', 'usuario__delegacion', 'encargado', 'territorio', 'solicitud')
+    base = Actividad.objects.select_related('item', 'usuario', 'delegacion', 'encargado', 'territorio', 'solicitud')
 
     # 1. Mis actividades: las que registré y las que me asignaron como encargado
     mias = base.filter(Q(usuario=usuario) | Q(encargado=usuario))
@@ -173,7 +188,7 @@ def mi_gestion(request):
     if ve_delegacion:
         de_la_delegacion = base
         if delegacion is not None:
-            de_la_delegacion = de_la_delegacion.filter(usuario__delegacion=delegacion)
+            de_la_delegacion = de_la_delegacion.filter(delegacion=delegacion)
         elif usuario.es_delegado():
             de_la_delegacion = de_la_delegacion.none()
         funcionarios_delegacion = Usuario.objects.filter(pk__in=de_la_delegacion.values('usuario')).order_by('first_name')
@@ -362,6 +377,11 @@ def registrar_actividad(request, tubo):
         if form.is_valid():
             datos = form.cleaned_data
             estado = form.estado_inicial()
+            # El Admin la ingresa para un Funcionario: queda a nombre de él (su delegación, su avance y su Delegado
+            # la valida). Que la ingresó el Admin queda en la auditoría
+            titular, encargado = request.user, datos['encargado']
+            if form.registra_para_funcionario():
+                titular, encargado = datos['encargado'], None
             actividad = Actividad.objects.create(
                 solicitud_problema=datos['solicitud_problema'].strip(),
                 accion=datos['accion'].strip(),
@@ -371,13 +391,14 @@ def registrar_actividad(request, tubo):
                 estado=estado,
                 item=datos['item'],
                 periodo=periodo,
-                usuario=request.user,
-                encargado=datos['encargado'],
+                usuario=titular,
+                encargado=encargado,
                 solicitud=datos['solicitud'],
                 solicitante=registrar_solicitante(form, request),
                 es_gestion=form.es_gestion(),
             )
-            registrar_auditoria(request.user, 'CREACION', 'Actividad', actividad.pk, '', f"{actividad} [{actividad.estado}]")
+            registrar_auditoria(request.user, 'CREACION', 'Actividad', actividad.pk, '',
+                                f"{actividad} [{actividad.estado}]" + (f" para {titular}" if titular != request.user else ''))
             if form.solicitud_encontrada is not None:
                 messages.info(request, f"La persona atendida ya estaba en el Registro de Atenciones: la actividad quedó "
                                        f"vinculada a la solicitud {form.solicitud_encontrada.codigo()}.")
@@ -407,7 +428,8 @@ def registrar_actividad(request, tubo):
         form = ActividadForm(usuario=request.user, initial=inicial, tubo=tubo)
 
     return render(request, 'actividades/actividad_form.html', {
-        'form': form, 'hoy': timezone.localdate(), 'es_delegado': request.user.es_delegado(), 'tubo': tubo})
+        'form': form, 'hoy': timezone.localdate(), 'es_delegado': request.user.es_delegado(), 'tubo': tubo,
+        'para_funcionario': form.registra_para_funcionario()})
 
 
 def avisar_tope(request, actividad):
@@ -436,7 +458,7 @@ def actividad_editar(request, pk):
         return acceso_denegado(
             request, 'Editar Actividad'
         )
-    actividad = get_object_or_404(Actividad, pk=pk)
+    actividad = actividad_para_modificar(request, pk)
 
     if actividad.completada():
         messages.error(
@@ -488,6 +510,7 @@ def actividad_editar(request, pk):
     else:
         form = ActividadForm(
             usuario=request.user,
+            actividad=actividad,  # con ella se ofrecen los encargados de su delegación y se carga el solicitante
             tubo=actividad.depende_externos,
             initial={
                 'solicitud_problema': actividad.solicitud_problema,
@@ -521,9 +544,7 @@ def actividad_eliminar(request, pk):
             request, "No tiene permisos para eliminar actividades."
         )
 
-    actividad = get_object_or_404(
-        Actividad, pk=pk
-    )
+    actividad = actividad_para_modificar(request, pk)
 
     if actividad.completada():
         messages.error(
@@ -609,7 +630,7 @@ def registrar_evidencia(request, pk):
     Sirve para un compromiso, una actividad del Tubo o una evidencia rechazada."""
     if not request.user.is_authenticated:
         return redirect('users:login')
-    actividad = get_object_or_404(Actividad, pk=pk)
+    actividad = actividad_para_modificar(request, pk)
     if request.method != 'POST':
         return redirect('actividades:actividad_detalle', pk=actividad.pk)
     if not actividad.puede_registrar_evidencia(request.user):
@@ -645,7 +666,7 @@ def asignar_fecha(request, pk):
     """Asigna la fecha a una actividad del Tubo (sigue en el Tubo) o cambia la de un compromiso."""
     if not request.user.is_authenticated:
         return redirect('users:login')
-    actividad = get_object_or_404(Actividad, pk=pk)
+    actividad = actividad_para_modificar(request, pk)
     if request.method != 'POST':
         return redirect('actividades:actividad_detalle', pk=actividad.pk)
     if not puede_programar(request.user, actividad):
@@ -672,7 +693,7 @@ def cambiar_estado_tubo(request, pk):
     """Etapa de una actividad del Tubo (Ingresado, Pendiente, En proceso). Lo cambian quienes pueden programarla
     (sus responsables, su Delegado y el Admin) mientras esté pendiente. Realizado no se elige: llega al registrar la
     ejecución. La observación opcional queda en la bitácora (guía 4.2: observaciones de avance)."""
-    actividad = get_object_or_404(Actividad, pk=pk)
+    actividad = actividad_para_modificar(request, pk)
     volver = request.POST.get('volver') or ''
     destino = volver if volver.startswith('/actividades/') else reverse('actividades:actividad_detalle', args=[actividad.pk])
     if request.method != 'POST':
@@ -701,7 +722,7 @@ def cambiar_estado_tubo(request, pk):
 def asignar_encargado(request, pk):
     if not request.user.is_authenticated:
         return redirect('users:login')
-    actividad = get_object_or_404(Actividad.objects.select_related('usuario'), pk=pk)
+    actividad = actividad_para_modificar(request, pk)
     if request.method != 'POST':
         return redirect('actividades:actividad_detalle', pk=actividad.pk)
     if not puede_asignar_encargado(request.user, actividad):
@@ -808,9 +829,9 @@ def tubo_trabajo(request):
     solo_lo_suyo = False
     if usuario.tiene_rol(['Admin', 'Coordinador']):
         if delegacion is not None:
-            actividades = actividades.filter(usuario__delegacion=delegacion)
+            actividades = actividades.filter(delegacion=delegacion)
     elif usuario.delegacion_id is not None:
-        actividades = actividades.filter(usuario__delegacion_id=usuario.delegacion_id)
+        actividades = actividades.filter(delegacion_id=usuario.delegacion_id)
     else:
         # Sin delegación asignada: solo lo propio
         solo_lo_suyo = True
@@ -902,12 +923,12 @@ def hitos(request):
     usuario = request.user
     codigo, delegacion, nombre = delegacion_seleccionada(request)
     compromisos = Actividad.objects.filter(estado='PROGRAMADA', fecha_realizacion__isnull=False).select_related(
-        'usuario', 'usuario__delegacion', 'encargado', 'territorio', 'item')
+        'usuario', 'delegacion', 'encargado', 'territorio', 'item')
     if usuario.tiene_rol(['Admin', 'Coordinador']):
         if delegacion is not None:
-            compromisos = compromisos.filter(usuario__delegacion=delegacion)
+            compromisos = compromisos.filter(delegacion=delegacion)
     elif usuario.delegacion_id is not None:
-        compromisos = compromisos.filter(usuario__delegacion_id=usuario.delegacion_id)
+        compromisos = compromisos.filter(delegacion_id=usuario.delegacion_id)
     else:
         compromisos = compromisos.filter(Q(usuario=usuario) | Q(encargado=usuario))
     solo_mios = request.GET.get('mios') == '1'
@@ -1177,9 +1198,9 @@ def actividades_vinculables(usuario, atencion):
     actividades = Actividad.objects.filter(solicitud__isnull=True).select_related('usuario', 'item')
     delegacion = atencion.delegacion()
     if usuario.es_delegado():
-        actividades = actividades.filter(usuario__delegacion_id=usuario.delegacion_id)
+        actividades = actividades.filter(delegacion_id=usuario.delegacion_id)
     if delegacion is not None:
-        actividades = actividades.filter(usuario__delegacion=delegacion)
+        actividades = actividades.filter(delegacion=delegacion)
     return actividades
 
 
@@ -1199,8 +1220,10 @@ def buscar_para_vincular(usuario, atencion, q):
 
 @permiso_requerido('ActividadesApp.view_atencionsocial', 'Vincular Actividad')
 def atencion_vincular(request, pk):
-    """Vincula una actividad ya registrada a la atención (Admin, Coordinador y Delegado)."""
-    atencion = get_object_or_404(AtencionSocial, pk=pk)
+    """Vincula una actividad ya registrada a la atención (Admin, Coordinador y Delegado). En el POST la atención se
+    bloquea (FOR UPDATE): dos vínculos simultáneos no pueden pasar juntos el máximo de gestiones."""
+    atencion = get_object_or_404(AtencionSocial.objects.select_for_update() if request.method == 'POST'
+                                 else AtencionSocial.objects, pk=pk)
     detalle = reverse('actividades:atencion_detalle', args=[atencion.pk])
     if request.method != 'POST':
         return redirect(detalle)
@@ -1377,9 +1400,9 @@ def verificacion(request):
             messages.warning(request, "No tiene delegación asignada: no hay evidencias que pueda verificar.")
             pendientes = pendientes.none()
         else:
-            pendientes = pendientes.filter(actividad__usuario__delegacion=request.user.delegacion)
+            pendientes = pendientes.filter(actividad__delegacion=request.user.delegacion)
     elif delegacion is not None:
-        pendientes = pendientes.filter(actividad__usuario__delegacion=delegacion)
+        pendientes = pendientes.filter(actividad__delegacion=delegacion)
 
     lista = []
     seleccionada = None
@@ -1427,8 +1450,12 @@ def validar_evidencia(request, pk):
         return redirect('actividades:verificacion')
 
     evidencia = get_object_or_404(Evidencia, pk=pk)
+    # Se bloquea la actividad y se vuelve a leer la evidencia: si dos verificadores deciden a la vez, el segundo
+    # espera, ve la primera validación y recibe "Evidencia Revisada" (antes: deadlock o error 500 por duplicado)
+    actividad_para_modificar(request, evidencia.actividad_id)
+    evidencia = Evidencia.objects.select_for_update().get(pk=evidencia.pk)
     if not request.user.es_administrador():
-        delegacion_actividad = evidencia.actividad.usuario.delegacion_id
+        delegacion_actividad = evidencia.actividad.delegacion_id
         if request.user.delegacion_id is None or request.user.delegacion_id != delegacion_actividad:
             messages.error(request, "Solo puede verificar evidencias de funcionarios de su delegación.")
             return redirect('actividades:verificacion')
@@ -1436,7 +1463,7 @@ def validar_evidencia(request, pk):
     observacion = request.POST.get('observacion', '').strip()
 
     if evidencia.estado_revision != 'PENDIENTE' or Validacion.objects.filter(evidencia=evidencia).exists():
-        messages.error(request, "Esta evidencia ya fue revisada.")
+        messages.error(request, "Evidencia Revisada")
         return redirect('actividades:verificacion')
     if evidencia.actividad.es_responsable(request.user):
         messages.error(request, "No puede validar una actividad que usted registró o tiene a su cargo.")
@@ -1479,7 +1506,7 @@ def validar_evidencia(request, pk):
 def cambiar_puntaje(request, pk):
     """Después de validar, el Delegado de la delegación (o el Administrador) puede cambiar si la actividad suma
     puntaje. El cambio queda en la auditoría."""
-    actividad = get_object_or_404(Actividad, pk=pk)
+    actividad = actividad_para_modificar(request, pk)
     if request.method != 'POST':
         return redirect('actividades:actividad_detalle', pk=actividad.pk)
     if not puede_cambiar_puntaje(request.user, actividad):

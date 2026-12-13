@@ -14,7 +14,7 @@ from AuditoriaApp.registro import registrar_auditoria
 from IndicadoresApp.calculos import seguimiento_usuario, DatosMedicion
 from IndicadoresApp.choices import TIPO_AJUSTE_FELICITACION
 from IndicadoresApp.forms import MetaForm, PonderacionForm, PeriodoForm, AusenciaForm, FelicitacionForm, ReclamoForm, RespuestaReclamoForm
-from IndicadoresApp.models import (MetaDesempeno, Ponderacion, Periodo, Ausencia, AjusteDesempeno, Felicitacion, Reclamo, periodo_vigente,
+from IndicadoresApp.models import (que_suman_puntaje, MetaDesempeno, Ponderacion, Periodo, Ausencia, AjusteDesempeno, Felicitacion, Reclamo, periodo_vigente,
                                    metas_para)
 from UsuarioApp.funciones import delegacion_seleccionada, acceso_denegado, permiso_requerido
 from UsuarioApp.models import Usuario, Cargo, Catalogo
@@ -54,7 +54,7 @@ def resumen_delegacion_tablero(delegacion, periodo, hoy, filas=None, datos=None)
     # Actividades pendientes = compromisos programados y actividades del Tubo (todavía sin evidencia)
     compromisos = Actividad.objects.filter(estado__in=['PROGRAMADA', 'EN_TUBO'])
     if delegacion is not None:
-        compromisos = compromisos.filter(usuario__delegacion=delegacion)
+        compromisos = compromisos.filter(delegacion=delegacion)
 
     avance = Decimal('0')
     semaforo = 'Sin periodo vigente'
@@ -103,7 +103,7 @@ def comparacion_delegaciones(periodo, hoy):
         fila = resumen_delegacion_tablero(delegacion, periodo, hoy, datos=datos)
         fila['delegacion'] = delegacion
         fila['responsables'] = usuarios_evaluados(delegacion).count()
-        fila['por_validar'] = Actividad.objects.filter(estado='EVIDENCIA_INGRESADA', es_gestion=False, usuario__delegacion=delegacion).count()
+        fila['por_validar'] = Actividad.objects.filter(estado='EVIDENCIA_INGRESADA', es_gestion=False, delegacion=delegacion).count()
         filas.append(fila)
     return filas
 
@@ -160,7 +160,7 @@ def datos_tablero(request):
         data.update(resumen_delegacion_tablero(delegacion, periodo, hoy))
         por_validar = Actividad.objects.filter(estado='EVIDENCIA_INGRESADA', es_gestion=False)
         if delegacion is not None:
-            por_validar = por_validar.filter(usuario__delegacion=delegacion)
+            por_validar = por_validar.filter(delegacion=delegacion)
         data['por_validar'] = por_validar.count()
         # Los 5 responsables más atrasados de la delegación (para saber a quién apoyar primero)
         atrasados = []
@@ -366,9 +366,9 @@ def atrasos_validacion(request):
     filas = []
     for delegacion in Delegacion.objects.filter(estado='ACTIVO').order_by('nombre_visible'):
         pendientes = Evidencia.objects.filter(estado_revision='PENDIENTE', actividad__es_gestion=False,
-                                              actividad__usuario__delegacion=delegacion)
+                                              actividad__delegacion=delegacion)
         edades = [(hoy - timezone.localtime(e.fecha).date()).days for e in pendientes]
-        validaciones = Validacion.objects.filter(evidencia__actividad__usuario__delegacion=delegacion,
+        validaciones = Validacion.objects.filter(evidencia__actividad__delegacion=delegacion,
                                                  evidencia__actividad__es_gestion=False).select_related('evidencia')
         if periodo is not None:
             validaciones = validaciones.filter(evidencia__actividad__periodo=periodo)
@@ -387,15 +387,20 @@ def atrasos_validacion(request):
         'filas': filas, 'periodo': periodo, 'dias_alerta': DIAS_ALERTA_VALIDACION})
 
 
-def avance_equipo(integrantes, item, periodo):
-    """Actividades que suman a la meta de un equipo, con la misma regla de calcular_avance (RF-014): validadas, del
-    responsable (el encargado si tiene; si no, quien la registró), sin las gestiones del Delegado (que solo quedan
-    registradas) y sin las que el verificador marcó como coordinación que no suma puntaje."""
-    responsable = Q(encargado__in=integrantes) | Q(encargado__isnull=True, usuario__in=integrantes)
-    actividades = Actividad.objects.filter(responsable, item=item, periodo=periodo, estado='VALIDADA', es_gestion=False)
-    actividades = actividades.exclude(evidencias__validacion__decision='APROBAR',
-                                      evidencias__validacion__otorga_puntaje=False)
-    return actividades.distinct().count()
+def avance_equipo(integrantes, item, periodo, delegacion=None, cargo=None):
+    """Actividades que suman a la meta de un equipo, con la misma regla de calcular_avance (RF-014): validadas, sin
+    las gestiones del Delegado y sin las que el verificador marcó como coordinación que no suma puntaje.
+    - Con delegación: las registradas EN esa delegación cuyo responsable (encargado o, si no hay, quien la registró)
+      tiene ese cargo. Si un funcionario se cambió de delegación, lo que registró antes sigue sumando en la antigua y
+      lo nuevo en la nueva.
+    - Sin delegación (toda la municipalidad): las de los integrantes."""
+    if delegacion is not None and cargo is not None:
+        responsable = Q(encargado__cargo=cargo) | Q(encargado__isnull=True, usuario__cargo=cargo)
+        actividades = Actividad.objects.filter(responsable, delegacion=delegacion)
+    else:
+        actividades = Actividad.objects.filter(Q(encargado__in=integrantes) |
+                                               Q(encargado__isnull=True, usuario__in=integrantes))
+    return que_suman_puntaje(actividades.filter(item=item, periodo=periodo)).count()
 
 
 @permiso_requerido('IndicadoresApp.view_metadesempeno', 'Resumen de Delegación')
@@ -418,7 +423,7 @@ def resumen_delegacion(request):
             for meta in metas_para(cargo.pk, periodo, delegacion.pk if delegacion else None):
                 # Meta del equipo: la del cargo por cada integrante, salvo quienes tienen meta individual en ese ítem
                 meta_total = sum(individuales.get((pk, meta.item_id), meta.valor_objetivo) for pk in ids_integrantes)
-                avance = avance_equipo(integrantes, meta.item, periodo)
+                avance = avance_equipo(integrantes, meta.item, periodo, delegacion, cargo)
                 if meta_total > 0:
                     porcentaje = round(Decimal(avance) * 100 / meta_total, 1)
                 else:

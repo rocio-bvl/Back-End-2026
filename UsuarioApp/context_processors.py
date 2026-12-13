@@ -31,7 +31,7 @@ def alertas_validacion(request):
     from ActividadesApp.models import Evidencia
     hoy = timezone.localdate()
     pendientes = Evidencia.objects.filter(estado_revision='PENDIENTE', actividad__es_gestion=False,
-                                          actividad__usuario__delegacion_id=usuario.delegacion_id)
+                                          actividad__delegacion_id=usuario.delegacion_id)
     edades = [(hoy - timezone.localtime(fecha).date()).days for fecha in pendientes.values_list('fecha', flat=True)]
     atrasadas = [edad for edad in edades if edad >= 1]
     if not atrasadas:

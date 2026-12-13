@@ -115,10 +115,10 @@ def _formatear_actividades(actividades):
     pendientes = actividades.filter(estado='EVIDENCIA_INGRESADA').count()
     partes.append(f"Pendientes de validación (evidencia ingresada): {pendientes}.")
     partes.append("Últimas 10 actividades (sin datos personales):")
-    recientes = actividades.select_related('item', 'territorio', 'usuario__delegacion').order_by('-fecha')[:10]
+    recientes = actividades.select_related('item', 'territorio', 'delegacion').order_by('-fecha')[:10]
     for actividad in recientes:
         territorio = actividad.territorio.nombre if actividad.territorio else "sin territorio"
-        delegacion = actividad.usuario.delegacion.nombre_visible if actividad.usuario and actividad.usuario.delegacion else "sin delegación"
+        delegacion = actividad.delegacion.nombre_visible if actividad.delegacion else "sin delegación"
         item = actividad.item.nombre if actividad.item else "sin ítem"
         realizacion = actividad.fecha_realizacion.strftime('%d/%m/%Y') if actividad.fecha_realizacion else "sin fecha"
         partes.append(
@@ -208,7 +208,7 @@ def contexto_datos(usuario):
 
     actividades = Actividad.objects.all()
     if delegacion is not None:
-        actividades = actividades.filter(usuario__delegacion=delegacion)
+        actividades = actividades.filter(delegacion=delegacion)
 
     bloques = [
         ("actividades", lambda: _formatear_actividades(actividades)),

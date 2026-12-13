@@ -135,6 +135,21 @@ class MetaDesempeno(models.Model):
     # cargo que la persona tenía al asignarla: si cambia de cargo, la meta individual deja de aplicarse.
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True,
                                 related_name='metas_individuales', verbose_name="Funcionario (vacío = meta del cargo)")
+    # Llave única del alcance de la meta (periodo, cargo, ítem, delegación y funcionario). MySQL no impide dos filas
+    # iguales con delegación o funcionario vacíos (NULL), por eso se usa esta columna: si dos personas guardan la misma
+    # meta a la vez, la base rechaza la segunda fila en vez de duplicarla (con dos filas el cálculo usaba una y la
+    # pantalla podía modificar la otra). Se calcula sola en save()
+    clave = models.CharField(max_length=80, unique=True, editable=False, verbose_name="Clave del alcance")
+
+    @staticmethod
+    def clave_de(periodo_id, cargo_id, item_id, delegacion_id=None, usuario_id=None):
+        return f"{periodo_id}:{cargo_id}:{item_id}:{delegacion_id or '-'}:{usuario_id or '-'}"
+
+    def save(self, *args, **kwargs):
+        self.clave = self.clave_de(self.periodo_id, self.cargo_id, self.item_id, self.delegacion_id, self.usuario_id)
+        if kwargs.get('update_fields') is not None:
+            kwargs['update_fields'] = set(kwargs['update_fields']) | {'clave'}
+        super().save(*args, **kwargs)
 
     def __str__(self):
         if self.usuario_id:
@@ -174,13 +189,8 @@ class IndicadorDesempeno(models.Model):
         from django.db.models import Q
         from ActividadesApp.models import Actividad
         responsable = Q(encargado=self.usuario) | Q(encargado__isnull=True, usuario=self.usuario)
-        actividades = Actividad.objects.filter(responsable, item=self.meta.item, periodo=self.meta.periodo,
-                                               estado='VALIDADA', es_gestion=False)
-        # Se descuentan las que el validador aprobó marcando que no llevan punto (la misma validación debe
-        # cumplir ambas condiciones: una evidencia rechazada antes no cuenta aquí)
-        actividades = actividades.exclude(evidencias__validacion__decision='APROBAR',
-                                          evidencias__validacion__otorga_puntaje=False)
-        return actividades.distinct().count()
+        actividades = Actividad.objects.filter(responsable, item=self.meta.item, periodo=self.meta.periodo)
+        return que_suman_puntaje(actividades).count()
 
     def dias_ausencia(self):
         if not hasattr(self, '_dias_ausencia'):
@@ -440,3 +450,18 @@ def estado_medicion(cargo_id, periodo, delegacion_id=None, usuario_id=None):
         return f"Falta la meta de: {nombres}. Este cargo todavía no se mide."
     return ''
 
+
+def que_suman_puntaje(actividades):
+    """De un conjunto de actividades, las que suman puntaje: validadas, que no son gestiones del Delegado y cuya
+    validación aprobatoria no marcó "no suma puntaje". Es la única regla de avance (RF-014): la usan Mi Gestión,
+    el Semáforo, el Resumen de delegación y la tendencia, así todas las pantallas muestran el mismo número.
+
+    La aprobación y la marca de puntaje se revisan en la MISMA validación (subconsulta Exists). Antes se usaba
+    exclude(evidencias__validacion__decision='APROBAR', evidencias__validacion__otorga_puntaje=False): en un
+    exclude sobre una relación de varios, Django puede tomar cada condición de una validación distinta, y una
+    actividad rechazada una vez (el rechazo guarda otorga_puntaje=False) y aprobada después nunca sumaba."""
+    from django.db.models import Exists, OuterRef
+    from ActividadesApp.models import Validacion
+    sin_puntaje = Validacion.objects.filter(evidencia__actividad=OuterRef('pk'), decision='APROBAR',
+                                            otorga_puntaje=False)
+    return actividades.filter(estado='VALIDADA', es_gestion=False).exclude(Exists(sin_puntaje))

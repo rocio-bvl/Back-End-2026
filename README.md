@@ -118,7 +118,7 @@ CSRF_TRUSTED_ORIGINS=https://localhost,https://IP_O_DOMINIO
 AUDITORIA_CONFIAR_PROXY=True
 ```
 
-- `AUDITORIA_CONFIAR_PROXY=True` permite que la auditoría registre la IP real del cliente a través de Nginx.
+- `AUDITORIA_CONFIAR_PROXY=True` permite que la auditoría registre la IP real del cliente a través de Nginx. Es obligatorio detrás de Nginx: el bloqueo de inicio de sesión es por IP (5 fallos de un RUT desde una IP bloquean ese RUT solo desde esa IP; 20 fallos desde una IP la bloquean para todos los RUT). Sin esta opción todos parecen venir de la IP de Nginx y los fallos de cualquiera bloquearían a todos.
 - `MFA_ACTIVO=False` mientras los correos de los usuarios sean de ejemplo. Si se activa sin correos reales, nadie podrá iniciar sesión.
 - El archivo `.env` no se sube al repositorio.
 
@@ -276,11 +276,11 @@ Las vistas se protegen con `@login_required` o con `@permiso_requerido(permiso, 
 | Acción | Admin | Coordinador | Delegado | Funcionario |
 |---|:-:|:-:|:-:|:-:|
 | Ver actividades | Todas (filtra por delegación) | Todas (filtra por delegación) | Su delegación | Su delegación |
-| Registrar actividades | Sí | No | Sí (propias, sin puntaje) | Sí |
+| Registrar actividades | Sí (para el Funcionario que elija; no se le asignan a él) | No | Sí (propias, sin puntaje) | Sí |
 | Registrar atenciones sociales | Sí | No | No | Sí |
 | Modificar y eliminar actividades | Sí | No | No | No |
 | Validar o rechazar la ejecución | Sí | No | Sí (su delegación) | No |
-| Asignar o cambiar el encargado de una actividad pendiente | Sí (también al registrarla) | No | Sí (su delegación, desde el detalle) | No |
+| Elegir o cambiar el encargado de una actividad pendiente (las gestiones del Delegado no se asignan) | Sí (al registrarla, entre todos los Funcionarios; al modificarla o desde el detalle) | No | Sí (su delegación, desde el detalle) | No |
 | Ver la pantalla de Administración | Sí | Sí | Sí (su delegación) | No |
 | Crear, editar y desactivar usuarios | Sí (todos) | Sí (Delegados y Funcionarios) | Sí (Funcionarios de su delegación) | No |
 | Eliminar usuarios (con confirmación) | Sí, si no tienen registros | No | No | No |
@@ -328,7 +328,7 @@ Las contraseñas nuevas deben tener mayúscula, minúscula, número y símbolo (
 
 ## Flujo de una actividad
 
-La **fecha de ingreso** se guarda sola; quien registra elige la **fecha de ejecución**, el **territorio** y, opcionalmente, la **solicitud social** a la que responde. Solo el Administrador puede asignar además un **encargado** al registrarla; después, el encargado lo cambian el Administrador o el Delegado de esa delegación.
+La **fecha de ingreso** se guarda sola; quien registra elige la **fecha de ejecución**, el **territorio** y, opcionalmente, la **solicitud social** a la que responde. El Funcionario y el Delegado registran a su propio nombre (no eligen encargado). El Administrador no registra actividades propias: al registrar (también en el Tubo) elige, entre todos los Funcionarios, quién la realizará, y la actividad queda a nombre de ese Funcionario (su delegación, su avance y la valida su Delegado); que la ingresó el Administrador queda en la auditoría. El territorio debe ser de la delegación del Funcionario elegido. Después, el encargado lo cambian el Administrador (al modificarla o desde el detalle) o el Delegado de esa delegación (desde el detalle). Las gestiones del Delegado no se asignan a otra persona.
 
 | Caso | Estado inicial |
 |---|---|

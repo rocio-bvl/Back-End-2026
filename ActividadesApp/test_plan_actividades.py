@@ -30,7 +30,8 @@ class PlanActividadesTest(BasePlan):
         self.assertRedirects(self.registrar(), reverse('actividades:mi_gestion'))
         actividad = Actividad.objects.get()
         self.assertEqual(actividad.folio(), f"ACT{actividad.pk}")
-        self.assertEqual((actividad.usuario, actividad.periodo, actividad.item, actividad.territorio), (self.func, self.datos['periodo'], self.datos['item'], self.territorio))
+        self.assertEqual((actividad.usuario, actividad.periodo, actividad.item, actividad.territorio),
+                         (self.func, self.datos['periodo'], self.datos['item'], self.territorio))
         self.assertEqual(actividad.estado, 'EVIDENCIA_INGRESADA')
 
     def test_cp_act_002_descripcion_vacia(self):
@@ -189,7 +190,7 @@ class PlanValidacionTest(BasePlan):
         self.entrar('33333333-3')
         self.decidir(evidencia, decision='APROBAR')
         respuesta = self.decidir(evidencia, decision='RECHAZAR', observacion='Cambio de opinión')
-        self.assertIn("Esta evidencia ya fue revisada.", self.mensajes(respuesta))
+        self.assertIn("Evidencia Revisada", self.mensajes(respuesta))
         self.assertEqual(Validacion.objects.count(), 1)
 
     def test_cp_val_005_decision_invalida(self):

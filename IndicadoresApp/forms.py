@@ -2,6 +2,7 @@
 from decimal import Decimal
 
 from django import forms
+from django.db import IntegrityError, transaction
 
 from IndicadoresApp.models import MetaDesempeno, Ponderacion, Periodo
 from UsuarioApp.models import Cargo, Catalogo, Delegacion, Usuario
@@ -118,15 +119,23 @@ class MetaForm(forms.Form):
         return datos
 
     def guardar(self):
-        """Crea o actualiza la meta. Devuelve (meta, evento, valor anterior)."""
+        """Crea o actualiza la meta. Devuelve (meta, evento, valor anterior). Si otra persona creó la misma meta
+        mientras tanto, la llave única (clave) rechaza el duplicado y se actualiza la que ya quedó guardada."""
         datos = self.cleaned_data
         meta = self.meta_existente
         if meta is None:
             meta = MetaDesempeno(cargo=datos['cargo'], item=datos['item'], periodo=self.periodo,
-                                 delegacion=self.delegacion(), usuario=datos.get('funcionario'))
-            evento, antes = 'CREACION', ''
-        else:
-            evento, antes = 'MODIFICACION', f"{meta} = {meta.valor_objetivo}"
+                                 delegacion=self.delegacion(), usuario=datos.get('funcionario'),
+                                 valor_objetivo=datos['valor_objetivo'])
+            try:
+                with transaction.atomic():
+                    meta.save()
+                return meta, 'CREACION', ''
+            except IntegrityError:
+                meta = MetaDesempeno.objects.select_for_update().get(
+                    clave=MetaDesempeno.clave_de(meta.periodo_id, meta.cargo_id, meta.item_id, meta.delegacion_id,
+                                                 meta.usuario_id))
+        evento, antes = 'MODIFICACION', f"{meta} = {meta.valor_objetivo}"
         meta.valor_objetivo = datos['valor_objetivo']
         meta.save()
         return meta, evento, antes
@@ -170,12 +179,18 @@ class PonderacionForm(forms.Form):
     def guardar(self):
         """Crea o actualiza la ponderación. Devuelve (ponderación, evento, valor anterior)."""
         datos = self.cleaned_data
-        ponderacion = Ponderacion.objects.filter(cargo=datos['cargo'], item=datos['item'], periodo=self.periodo).first()
+        existente = Ponderacion.objects.filter(cargo=datos['cargo'], item=datos['item'], periodo=self.periodo)
+        ponderacion = existente.first()
         if ponderacion is None:
-            ponderacion = Ponderacion(cargo=datos['cargo'], item=datos['item'], periodo=self.periodo)
-            evento, antes = 'CREACION', ''
-        else:
-            evento, antes = 'MODIFICACION', str(ponderacion)
+            ponderacion = Ponderacion(cargo=datos['cargo'], item=datos['item'], periodo=self.periodo,
+                                      ponderador=Decimal(datos['ponderador']))
+            try:
+                with transaction.atomic():  # si otra persona la creó recién, la base rechaza el duplicado
+                    ponderacion.save()
+                return ponderacion, 'CREACION', ''
+            except IntegrityError:
+                ponderacion = existente.select_for_update().get()  # lectura con bloqueo: ve la fila recién creada
+        evento, antes = 'MODIFICACION', str(ponderacion)
         ponderacion.ponderador = Decimal(datos['ponderador'])
         ponderacion.save()
         return ponderacion, evento, antes

@@ -51,6 +51,43 @@ class LimiteIntentosTest(TestCase):
             self.intentar('mala')
         self.assertRedirects(self.intentar(CLAVE), reverse('users:verificar_codigo'))
 
+    def intentar_desde(self, ip, clave, rut='55555555-5'):
+        return self.client.post(reverse('users:login'), {'username': rut, 'password': clave}, REMOTE_ADDR=ip)
+
+    def test_nadie_puede_bloquear_la_cuenta_de_otro_desde_su_equipo(self):
+        """El bloqueo es por IP: cinco fallos desde el equipo de un tercero no impiden entrar al dueño."""
+        for _ in range(settings.LOGIN_MAX_INTENTOS):
+            self.intentar_desde('10.0.0.66', 'mala')
+        self.assertContains(self.intentar_desde('10.0.0.66', CLAVE), 'Demasiados intentos fallidos')
+        self.assertRedirects(self.intentar_desde('10.0.0.5', CLAVE), reverse('users:verificar_codigo'))
+
+    def test_tope_por_ip_con_distintos_rut(self):
+        """Quien prueba muchas cuentas desde una IP queda bloqueado para todas, sin afectar a otras IP."""
+        for i in range(settings.LOGIN_MAX_INTENTOS_IP):
+            self.intentar_desde('10.0.0.77', 'mala', rut=f'{10000000 + i}-1')
+        self.assertContains(self.intentar_desde('10.0.0.77', CLAVE), 'Demasiados intentos fallidos')
+        self.assertRedirects(self.intentar_desde('10.0.0.8', CLAVE), reverse('users:verificar_codigo'))
+
+    def test_un_ingreso_exitoso_no_reinicia_el_tope_por_ip(self):
+        for i in range(settings.LOGIN_MAX_INTENTOS_IP - 1):
+            self.intentar_desde('10.0.0.88', 'mala', rut=f'{10000000 + i}-1')
+        otro = crear_usuario('66666666-6', 'Funcionario')
+        with override_settings(MFA_ACTIVO=False):
+            self.intentar_desde('10.0.0.88', CLAVE, rut='66666666-6')  # entra con su propia cuenta
+            self.client.logout()
+            self.intentar_desde('10.0.0.88', 'mala', rut='12345678-5')
+            self.assertContains(self.intentar_desde('10.0.0.88', CLAVE), 'Demasiados intentos fallidos')
+
+    @override_settings(AUDITORIA_CONFIAR_PROXY=True)
+    def test_detras_de_nginx_se_usa_la_ip_real(self):
+        """Con proxy, la IP es la última de X-Forwarded-For (la que agrega Nginx), no la de Nginx."""
+        for _ in range(settings.LOGIN_MAX_INTENTOS):
+            self.client.post(reverse('users:login'), {'username': '55555555-5', 'password': 'mala'},
+                             REMOTE_ADDR='172.18.0.5', HTTP_X_FORWARDED_FOR='200.1.1.1')
+        respuesta = self.client.post(reverse('users:login'), {'username': '55555555-5', 'password': CLAVE},
+                                     REMOTE_ADDR='172.18.0.5', HTTP_X_FORWARDED_FOR='200.2.2.2')
+        self.assertRedirects(respuesta, reverse('users:verificar_codigo'))
+
     def test_el_bloqueo_vence(self):
         for _ in range(settings.LOGIN_MAX_INTENTOS):
             self.intentar('mala')

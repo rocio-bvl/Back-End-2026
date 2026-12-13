@@ -3,6 +3,7 @@ form.is_valid() y, si hay errores, la plantilla los muestra junto al campo que c
 from datetime import datetime, time, timedelta
 
 from django import forms
+from django.db import IntegrityError, transaction
 from django.conf import settings
 from django.utils import timezone
 
@@ -32,15 +33,17 @@ def territorios_para(usuario):
 
 
 def funcionarios_para(usuario, actividad=None):
-    """Funcionarios activos que se pueden elegir como encargado en el formulario de registro o de edición. Solo el
-    Administrador elige encargado aquí: para el resto la lista queda vacía, el campo no se muestra y cualquier valor
-    enviado se rechaza. (El Delegado cambia el encargado después, desde el detalle de la actividad.)
-    Al modificar, los de la delegación de la actividad; al registrar, todos. Quien registra no aparece."""
-    if not usuario.es_administrador():
+    """Funcionarios que se pueden elegir en el formulario. Solo el Administrador elige:
+    - al REGISTRAR (o agregar al Tubo), el Funcionario para quien la ingresa, entre todos los del sistema. Es
+      obligatorio: al Admin no se le asignan actividades (registrar_actividad la deja a nombre de ese Funcionario);
+    - al MODIFICAR, otro encargado entre los Funcionarios de la delegación de la actividad.
+    Para el resto la lista queda vacía, el campo no se muestra y cualquier valor enviado se rechaza: el Funcionario no
+    asigna su actividad a otro y la gestión del Delegado es suya. El Delegado cambia el encargado desde el detalle."""
+    if not usuario.es_administrador() or (actividad is not None and actividad.es_gestion):
         return Usuario.objects.none()
     funcionarios = Usuario.objects.filter(is_active=True, roles_asignados__rol__codigo='Funcionario').select_related('delegacion', 'territorio')
     if actividad is not None:
-        funcionarios = funcionarios.filter(delegacion_id=(actividad.usuario if actividad is not None else usuario).delegacion_id)
+        funcionarios = funcionarios.filter(delegacion_id=actividad.delegacion_id).exclude(pk=actividad.usuario_id)
     return funcionarios.exclude(pk=usuario.pk).distinct().order_by('first_name', 'last_name')
 
 
@@ -156,7 +159,16 @@ class SolicitanteMixin:
         datos = self.cleaned_data
         nombre, telefono = datos['nombre_solicitante'], datos['telefono_solicitante']
         if self.nuevo_solicitante:
-            self.solicitante = Solicitante.objects.create(rut=datos['rut_solicitante'], nombre=nombre, telefono=telefono)
+            try:
+                with transaction.atomic():
+                    self.solicitante = Solicitante.objects.create(rut=datos['rut_solicitante'], nombre=nombre,
+                                                                  telefono=telefono)
+            except IntegrityError:
+                # Otra persona registró este RUT mientras se llenaba el formulario: se usa ese solicitante (lectura
+                # con bloqueo para ver la fila recién guardada) en vez de responder con un error 500
+                self.solicitante = Solicitante.objects.select_for_update().get(rut=datos['rut_solicitante'])
+                self.cambio_solicitante = None
+                return self.solicitante
             if datos.get('organizacion') and datos.get('cargo'):
                 Representante.objects.create(organizacion=datos['organizacion'], solicitante=self.solicitante,
                                              cargo=datos['cargo'])
@@ -234,6 +246,21 @@ class ActividadForm(SolicitanteMixin, forms.Form):
             self.solicitud_encontrada = candidatas[0]
             datos['solicitud'] = candidatas[0]
 
+    def registra_para_funcionario(self):
+        """El Administrador no registra actividades propias: al registrar, elige el Funcionario que la realiza."""
+        return self.usuario is not None and self.actividad is None and self.usuario.es_administrador()
+
+    def revisar_funcionario_elegido(self, datos):
+        """Funcionario obligatorio, y el territorio debe ser de su delegación (así la ve y la valida su Delegado)."""
+        funcionario, territorio = datos.get('encargado'), datos.get('territorio')
+        if funcionario is None:
+            if 'encargado' not in self.errors:
+                self.add_error('encargado', "Elija el funcionario que realizará la actividad.")
+            return
+        if territorio is not None and territorio.delegacion_id != funcionario.delegacion_id:
+            self.add_error('territorio', f"El territorio no pertenece a la delegación de {funcionario} "
+                                         f"({funcionario.delegacion or 'sin delegación'}).")
+
     def es_gestion(self):
         """Lo que ingresa el Delegado es una gestión: queda registrada, pero no suma puntaje."""
         return self.usuario is not None and self.usuario.es_delegado()
@@ -269,6 +296,8 @@ class ActividadForm(SolicitanteMixin, forms.Form):
         self.revisar_reglas_de_ingreso(datos, hoy)
         if self.es_gestion():
             datos['encargado'] = None  # la gestión es del propio Delegado
+        if self.registra_para_funcionario():
+            self.revisar_funcionario_elegido(datos)
         fecha = datos.get('fecha_realizacion')
         if self.tubo:
             # En el Tubo todavía no se realiza: sin evidencia, y la fecha es opcional (si se elige, no puede ser pasada)

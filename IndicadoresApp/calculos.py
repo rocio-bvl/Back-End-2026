@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from IndicadoresApp.models import IndicadorDesempeno, dias_ausencia
+from IndicadoresApp.models import IndicadorDesempeno, dias_ausencia, que_suman_puntaje
 
 
 def indicadores_usuario(usuario, periodo, fecha, datos=None):
@@ -118,8 +118,7 @@ class DatosMedicion:
             else:
                 self.metas[(meta.cargo_id, meta.item_id, meta.delegacion_id)] = meta
         # Avance: la misma regla de calcular_avance, agrupada por responsable (encargado o quien registró) e ítem
-        validas = Actividad.objects.filter(periodo=periodo, estado='VALIDADA', es_gestion=False).exclude(
-            evidencias__validacion__decision='APROBAR', evidencias__validacion__otorga_puntaje=False)
+        validas = que_suman_puntaje(Actividad.objects.filter(periodo=periodo))
         limite = None
         if hasta is not None:
             # Fin del día de corte como fecha y hora local (no se usa __date: en MySQL depende de sus tablas de

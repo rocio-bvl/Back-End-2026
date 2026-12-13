@@ -141,7 +141,7 @@
                     {% if bloqueo %}
                     {# Límite de intentos: el mensaje no dice si el RUT existe #}
                     <div class="alert alert-warning py-2 small mb-3">
-                        Demasiados intentos fallidos con este RUT. Espere {{ bloqueo }} minuto{{ bloqueo|pluralize }} antes de volver a intentar.
+                        Demasiados intentos fallidos desde este equipo. Espere {{ bloqueo }} minuto{{ bloqueo|pluralize }} antes de volver a intentar.
                     </div>
                     {% endif %}
                     {% for mensaje in messages %}

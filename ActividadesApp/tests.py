@@ -189,6 +189,9 @@ class RegistroActividadTest(BaseActividades):
         self.assertEqual(Actividad.objects.count(), 0)  # aunque lo envíe a mano, no se acepta
         self.entrar('11111111-1')
         candidatos = list(self.client.get(reverse('actividades:actividad_crear')).context['form'].fields['encargado'].queryset)
+        self.assertIn(self.otro, candidatos)  # al registrar, el Admin elige entre todos los funcionarios
+        actividad = self.crear()
+        candidatos = list(self.client.get(reverse('actividades:actividad_editar', args=[actividad.pk])).context['form'].fields['encargado'].queryset)
         self.assertIn(self.companero, candidatos)
         self.assertNotIn(self.admin, candidatos)
 
