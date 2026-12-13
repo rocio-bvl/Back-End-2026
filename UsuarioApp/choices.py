@@ -23,7 +23,7 @@ ROLES_REGISTRO = ['Admin', 'Funcionario']                  # agregan actividades
 ROLES_VERIFICACION = ['Admin', 'Delegado']                 # validan la evidencia (el Delegado, en su delegación)
 # Asignan un Funcionario a una actividad pendiente. El Coordinador no: coordina y supervisa, pero no interviene
 # en las actividades de los funcionarios
-ROLES_ASIGNAN_ENCARGADO = ['Admin', 'Coordinador', 'Delegado']
+ROLES_ASIGNAN_ENCARGADO = ['Admin', 'Delegado']
 ROLES_RESERVADOS = ['Admin', 'Coordinador']                # solo el Admin puede asignarlos
 # Usan el asistente de chat con IA. El Funcionario queda fuera: no ve el widget y el endpoint le responde 403
 ROLES_CHATBOT = ['Admin', 'Coordinador', 'Delegado']
@@ -85,8 +85,8 @@ PERMISOS_POR_GRUPO = {
         'IndicadoresApp.delete_metadesempeno',
         'AuditoriaApp.view_auditoria',
     ] + _METAS + _AUSENCIAS + _FELICITACIONES,
-    # Coordinador: gestiona delegaciones (con sus territorios) y delegados, define metas y ponderaciones, asigna
-    # encargados y supervisa. No registra, valida ni modifica las actividades de los funcionarios
+    # Coordinador: gestiona delegaciones (con sus territorios) y delegados, define metas y ponderaciones y supervisa.
+    # No registra, valida ni modifica las actividades de los funcionarios, ni cambia sus encargados
     'Supervisor': _VER + [
         'ActividadesApp.view_territorio', 'ActividadesApp.add_territorio', 'ActividadesApp.change_territorio',
         'ActividadesApp.delete_territorio',
@@ -96,7 +96,6 @@ PERMISOS_POR_GRUPO = {
         'IndicadoresApp.view_metadesempeno', 'IndicadoresApp.add_metadesempeno', 'IndicadoresApp.change_metadesempeno',
         'IndicadoresApp.delete_metadesempeno',
         'AuditoriaApp.view_auditoria',
-        'ActividadesApp.asignar_encargado',
     ] + _METAS + _AUSENCIAS,
     # Delegado: valida, gestiona su equipo y registra sus propias gestiones (sin puntaje). Las metas solo las ve
     'Delegado': _VER + [

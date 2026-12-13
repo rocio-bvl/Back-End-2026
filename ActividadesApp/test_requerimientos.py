@@ -736,16 +736,23 @@ class TendenciaSemanalTest(BaseActividades):
 
 
 class EncargadoPorDefectoTest(BaseActividades):
-    """El encargado es quien registra, salvo que elija otro en la lista con buscador."""
-    def test_formulario_muestra_a_quien_registra_y_la_opcion_de_elegir_otro(self):
+    """El encargado es quien registra. Solo el Administrador elige otro en la lista con buscador."""
+    def test_funcionario_no_ve_la_opcion_de_elegir_otro_encargado(self):
         self.entrar('55555555-5')
+        for url in (reverse('actividades:actividad_crear'), reverse('actividades:actividad_crear_tubo')):
+            respuesta = self.client.get(url)
+            self.assertNotContains(respuesta, 'id="abrir_encargado"')
+            self.assertNotContains(respuesta, f'data-id="{self.companero.pk}"')
+            self.assertFalse(respuesta.context['form'].fields['encargado'].queryset.exists())
+
+    def test_admin_ve_a_quien_registra_y_la_opcion_de_elegir_otro(self):
+        self.entrar('11111111-1')
         for url in (reverse('actividades:actividad_crear'), reverse('actividades:actividad_crear_tubo')):
             respuesta = self.client.get(url)
             self.assertContains(respuesta, 'Seleccionar otro encargado')
             self.assertContains(respuesta, '(quien registra)')
             self.assertContains(respuesta, f'data-id="{self.companero.pk}"')
-            self.assertNotContains(respuesta, f'data-id="{self.func.pk}"')
-            self.assertNotContains(respuesta, 'Yo mismo')
+            self.assertNotContains(respuesta, f'data-id="{self.admin.pk}"')
 
     def test_sin_elegir_otro_el_encargado_es_quien_registra(self):
         self.entrar('55555555-5')
@@ -754,7 +761,14 @@ class EncargadoPorDefectoTest(BaseActividades):
         self.assertEqual(actividad.usuario, self.func)
         self.assertIsNone(actividad.encargado)
 
-    def test_puede_elegir_a_otro_encargado(self):
+    def test_funcionario_no_puede_asignar_su_actividad_a_otro(self):
+        """Aunque envíe el campo a mano, el formulario lo rechaza y la actividad no se registra."""
         self.entrar('55555555-5')
-        self.registrar(encargado=str(self.companero.pk))
+        respuesta = self.registrar(encargado=str(self.companero.pk))
+        self.assertIn('encargado', respuesta.context['form'].errors)
+        self.assertFalse(Actividad.objects.exists())
+
+    def test_admin_puede_elegir_a_otro_encargado(self):
+        self.entrar('11111111-1')
+        self.registrar(encargado=str(self.companero.pk), territorio=self.territorio.pk)
         self.assertEqual(Actividad.objects.latest('pk').encargado, self.companero)

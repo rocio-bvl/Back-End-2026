@@ -32,10 +32,14 @@ def territorios_para(usuario):
 
 
 def funcionarios_para(usuario, actividad=None):
-    """Funcionarios activos que se pueden elegir como encargado: al modificar, los de la delegación de la actividad;
-    al registrar, los de quien registra (el Administrador, de todas). Quien registra no aparece (vacío = él)."""
+    """Funcionarios activos que se pueden elegir como encargado en el formulario de registro o de edición. Solo el
+    Administrador elige encargado aquí: para el resto la lista queda vacía, el campo no se muestra y cualquier valor
+    enviado se rechaza. (El Delegado cambia el encargado después, desde el detalle de la actividad.)
+    Al modificar, los de la delegación de la actividad; al registrar, todos. Quien registra no aparece."""
+    if not usuario.es_administrador():
+        return Usuario.objects.none()
     funcionarios = Usuario.objects.filter(is_active=True, roles_asignados__rol__codigo='Funcionario').select_related('delegacion', 'territorio')
-    if actividad is not None or not usuario.es_administrador():
+    if actividad is not None:
         funcionarios = funcionarios.filter(delegacion_id=(actividad.usuario if actividad is not None else usuario).delegacion_id)
     return funcionarios.exclude(pk=usuario.pk).distinct().order_by('first_name', 'last_name')
 

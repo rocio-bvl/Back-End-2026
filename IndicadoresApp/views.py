@@ -411,9 +411,13 @@ def resumen_delegacion(request):
         cargos = Cargo.objects.filter(usuarios__in=equipo).distinct()
         for cargo in cargos:
             integrantes = equipo.filter(cargo=cargo)
-            cantidad = integrantes.count()
+            # Metas individuales de los integrantes de este cargo: {(funcionario, ítem): valor objetivo}
+            individuales = dict(((m.usuario_id, m.item_id), m.valor_objetivo) for m in MetaDesempeno.objects.filter(
+                periodo=periodo, cargo=cargo, usuario__in=integrantes))
+            ids_integrantes = list(integrantes.values_list('pk', flat=True))
             for meta in metas_para(cargo.pk, periodo, delegacion.pk if delegacion else None):
-                meta_total = meta.valor_objetivo * cantidad
+                # Meta del equipo: la del cargo por cada integrante, salvo quienes tienen meta individual en ese ítem
+                meta_total = sum(individuales.get((pk, meta.item_id), meta.valor_objetivo) for pk in ids_integrantes)
                 avance = avance_equipo(integrantes, meta.item, periodo)
                 if meta_total > 0:
                     porcentaje = round(Decimal(avance) * 100 / meta_total, 1)
@@ -466,7 +470,10 @@ def url_metas(meta=None):
     Con una meta, el selector queda en su delegación (o en GENERAL), para que se vea lo que se acaba de guardar."""
     if meta is None:
         return reverse('users:administracion') + '#goals'
-    codigo = meta.delegacion.nombre if meta.delegacion else 'GENERAL'
+    if meta.usuario_id and meta.usuario.delegacion_id:
+        codigo = meta.usuario.delegacion.nombre  # meta individual: se ve con la delegación del funcionario
+    else:
+        codigo = meta.delegacion.nombre if meta.delegacion else 'GENERAL'
     return reverse('users:administracion') + f"?pestana=metas&delegacion={codigo}#goals"
 
 
@@ -690,7 +697,8 @@ def felicitaciones_reclamos(request):
 
 
 def tiene_metas(funcionario, periodo):
-    return funcionario.cargo_id is not None and metas_para(funcionario.cargo_id, periodo, funcionario.delegacion_id).exists()
+    return (funcionario.cargo_id is not None
+            and metas_para(funcionario.cargo_id, periodo, funcionario.delegacion_id, funcionario.pk).exists())
 
 
 @permiso_requerido('IndicadoresApp.add_felicitacion', 'Registrar Felicitación')

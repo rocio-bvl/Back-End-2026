@@ -30,8 +30,7 @@ class PlanActividadesTest(BasePlan):
         self.assertRedirects(self.registrar(), reverse('actividades:mi_gestion'))
         actividad = Actividad.objects.get()
         self.assertEqual(actividad.folio(), f"ACT{actividad.pk}")
-        self.assertEqual((actividad.usuario, actividad.periodo, actividad.item, actividad.territorio),
-                         (self.func, self.datos['periodo'], self.datos['item'], self.territorio))
+        self.assertEqual((actividad.usuario, actividad.periodo, actividad.item, actividad.territorio), (self.func, self.datos['periodo'], self.datos['item'], self.territorio))
         self.assertEqual(actividad.estado, 'EVIDENCIA_INGRESADA')
 
     def test_cp_act_002_descripcion_vacia(self):

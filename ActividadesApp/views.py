@@ -55,7 +55,8 @@ def puede_programar(usuario, actividad):
 
 
 def puede_asignar_encargado(usuario, actividad):
-    """Delegado (en su delegación), Coordinador y Admin asignan encargado a una actividad sin evidencia."""
+    """El Administrador y el Delegado (en su delegación) asignan o cambian el encargado de una actividad sin evidencia.
+    El Funcionario y el Coordinador no: ROLES_ASIGNAN_ENCARGADO y el permiso asignar_encargado."""
     if not usuario.puede_asignar_encargado() or actividad.estado not in ESTADOS_PENDIENTES + ['RECHAZADA']:
         return False
     if usuario.es_delegado():
@@ -75,7 +76,7 @@ def puede_cambiar_puntaje(usuario, actividad):
 
 def candidatos_encargado(usuario, actividad):
     """Funcionarios activos que se pueden asignar: siempre los de la misma delegación de la actividad (la de quien la
-    registró), así su avance suma en esa delegación. Vale para el Delegado, el Coordinador y el Admin."""
+    registró), así su avance suma en esa delegación. Vale para el Delegado y el Admin."""
     funcionarios = Usuario.objects.filter(is_active=True, roles_asignados__rol__codigo='Funcionario').select_related('delegacion')
     # El Delegado, además, solo llega aquí con actividades de su delegación (puede_asignar_encargado)
     funcionarios = funcionarios.filter(delegacion_id=actividad.usuario.delegacion_id)
@@ -143,7 +144,7 @@ def mi_gestion(request):
     resumen = {
         'cumplimiento': cumplimiento,
         'barra': int(min(cumplimiento, 100)),  # ancho de la barra de progreso (máximo 100%)
-        'tiene_metas': bool(indicadores), 'aviso_medicion': estado_medicion(usuario.cargo_id, periodo, usuario.delegacion_id) if periodo and usuario.cargo_id else '',
+        'tiene_metas': bool(indicadores), 'aviso_medicion': estado_medicion(usuario.cargo_id, periodo, usuario.delegacion_id, usuario.pk) if periodo and usuario.cargo_id else '',
         'completadas': completadas.count(),
         'pendientes': len(pendientes),
         'en_revision': mias.filter(estado='EVIDENCIA_INGRESADA').count(),
@@ -152,6 +153,7 @@ def mi_gestion(request):
         'item_nombre': ind.meta.item.nombre,
         'ponderador': ind.meta.ponderador,
         'meta_trimestre': ind.meta.valor_objetivo,
+        'meta_individual': bool(ind.meta.usuario_id),  # meta asignada a esta persona (no la de su cargo)
         # Meta ajustada a los días trabajados (vacaciones, días administrativos y licencias la reducen)
         'meta_ajustada': ind.objetivo_ajustado(),
         'avance_actual': ind.avance_actual,

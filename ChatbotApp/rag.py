@@ -132,7 +132,7 @@ def _formatear_metas(delegacion):
     periodo = periodo_vigente()
     if periodo is None:
         return "No hay un periodo vigente configurado."
-    metas = MetaDesempeno.objects.filter(periodo=periodo)
+    metas = MetaDesempeno.objects.filter(periodo=periodo, usuario__isnull=True)  # metas de cargo, sin datos de personas
     if delegacion is not None:
         metas = metas.filter(Q(delegacion__isnull=True) | Q(delegacion=delegacion))
     metas = metas.select_related('cargo', 'item', 'delegacion')

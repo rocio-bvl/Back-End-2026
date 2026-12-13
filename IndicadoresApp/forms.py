@@ -4,7 +4,7 @@ from decimal import Decimal
 from django import forms
 
 from IndicadoresApp.models import MetaDesempeno, Ponderacion, Periodo
-from UsuarioApp.models import Cargo, Catalogo, Delegacion
+from UsuarioApp.models import Cargo, Catalogo, Delegacion, Usuario
 
 
 class PeriodoForm(forms.ModelForm):
@@ -35,12 +35,24 @@ class PeriodoForm(forms.ModelForm):
         return datos
 
 
+def funcionarios_con_cargo():
+    """Funcionarios activos con cargo: a ellos se les puede asignar una meta individual."""
+    return (Usuario.objects.filter(is_active=True, roles_asignados__rol__codigo='Funcionario', cargo__isnull=False)
+            .select_related('cargo', 'delegacion').distinct().order_by('first_name', 'last_name'))
+
+
 class MetaForm(forms.Form):
-    """Meta de un cargo para un ítem en el periodo vigente (la definen el Coordinador y el Administrador).
-    alcance: 'GENERAL' (meta de toda la municipalidad) o el código de una delegación (cambia el valor objetivo de ese
-    ítem solo en esa delegación). El ponderador no va aquí: es uno solo por cargo e ítem (PonderacionForm)."""
+    """Meta para un ítem en el periodo vigente (la definen el Coordinador y el Administrador). Puede ser:
+    - del cargo, con alcance 'GENERAL' (toda la municipalidad) o el código de una delegación (cambia el valor objetivo
+      de ese ítem solo en esa delegación);
+    - de un funcionario específico: reemplaza, solo para esa persona, la meta de su cargo en ese ítem. El cargo es el
+      del funcionario y el alcance no se usa.
+    El ponderador no va aquí: es uno solo por cargo e ítem (PonderacionForm)."""
     alcance = forms.ChoiceField(label="Alcance", required=False)  # vacío = General
-    cargo = forms.ModelChoiceField(queryset=Cargo.objects.filter(estado='ACTIVO'), label="Cargo",
+    funcionario = forms.ModelChoiceField(queryset=Usuario.objects.none(), required=False,
+                                         label="Funcionario (opcional: meta individual)",
+                                         empty_label="Ninguno: meta del cargo")
+    cargo = forms.ModelChoiceField(queryset=Cargo.objects.filter(estado='ACTIVO'), label="Cargo", required=False,
                                    empty_label="Seleccione un cargo...")
     item = forms.ModelChoiceField(queryset=Catalogo.objects.filter(tipo='ITEM_GESTION', estado='ACTIVO').order_by('id'),
                                   label="Ítem de gestión", empty_label="Seleccione un ítem...")
@@ -55,18 +67,22 @@ class MetaForm(forms.Form):
         for delegacion in Delegacion.objects.filter(estado='ACTIVO').order_by('nombre_visible'):
             opciones.append((delegacion.nombre, f"Solo {delegacion}"))
         self.fields['alcance'].choices = opciones
+        self.fields['funcionario'].queryset = funcionarios_con_cargo()
         if meta is not None:
-            # Al modificar no se cambia a qué cargo, ítem ni alcance pertenece: solo el valor objetivo
-            for nombre in ['alcance', 'cargo', 'item']:
+            # Al modificar no se cambia a quién, a qué cargo, ítem ni alcance pertenece: solo el valor objetivo
+            for nombre in ['alcance', 'funcionario', 'cargo', 'item']:
                 self.fields[nombre].disabled = True
             self.initial.update({
                 'alcance': meta.delegacion.nombre if meta.delegacion else 'GENERAL',
+                'funcionario': meta.usuario_id,
                 'cargo': meta.cargo_id, 'item': meta.item_id, 'valor_objetivo': meta.valor_objetivo,
             })
 
     def delegacion(self):
         if self.meta is not None:
             return self.meta.delegacion
+        if self.cleaned_data.get('funcionario'):
+            return None  # la meta individual no tiene alcance: es de una persona
         codigo = self.cleaned_data.get('alcance')
         if not codigo or codigo == 'GENERAL':
             return None
@@ -76,6 +92,12 @@ class MetaForm(forms.Form):
         datos = super().clean()
         if self.periodo is None:
             raise forms.ValidationError("No hay un periodo vigente. Créelo en Administración > Periodos antes de definir metas.")
+        funcionario = datos.get('funcionario')
+        if funcionario is not None:
+            # Meta individual: el cargo es siempre el del funcionario (su ponderación es la que se aplica)
+            datos['cargo'] = funcionario.cargo
+        elif datos.get('cargo') is None and 'cargo' not in self.errors:
+            self.add_error('cargo', "Seleccione el cargo, o un funcionario para una meta individual.")
         cargo = datos.get('cargo')
         item = datos.get('item')
         if cargo is None or item is None:
@@ -85,9 +107,13 @@ class MetaForm(forms.Form):
             raise forms.ValidationError(f"Primero defina la ponderación de {item} para el cargo {cargo}.")
         meta = self.meta
         if meta is None:
-            # Si ya existe la meta de ese cargo, ítem y alcance, se actualiza en vez de duplicarse
-            meta = MetaDesempeno.objects.filter(cargo=cargo, item=item, periodo=self.periodo,
-                                                delegacion=self.delegacion()).first()
+            # Si ya existe la meta (del funcionario, o del cargo en ese alcance) para ese ítem, se actualiza en vez
+            # de duplicarse
+            existentes = MetaDesempeno.objects.filter(cargo=cargo, item=item, periodo=self.periodo)
+            if funcionario is not None:
+                meta = existentes.filter(usuario=funcionario).first()
+            else:
+                meta = existentes.filter(usuario__isnull=True, delegacion=self.delegacion()).first()
         self.meta_existente = meta
         return datos
 
@@ -97,7 +123,7 @@ class MetaForm(forms.Form):
         meta = self.meta_existente
         if meta is None:
             meta = MetaDesempeno(cargo=datos['cargo'], item=datos['item'], periodo=self.periodo,
-                                 delegacion=self.delegacion())
+                                 delegacion=self.delegacion(), usuario=datos.get('funcionario'))
             evento, antes = 'CREACION', ''
         else:
             evento, antes = 'MODIFICACION', f"{meta} = {meta.valor_objetivo}"

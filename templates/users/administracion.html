@@ -346,7 +346,8 @@ Los formularios de eliminar llevan data-confirmar: base.html pide la confirmaci�
                 <p class="text-muted small mb-0">
                     Cada meta indica cuántas actividades validadas debe lograr un cargo en el trimestre para un ítem que ya tenga ponderación.
                     La meta general vale para toda la municipalidad; con una delegación, cambia el valor objetivo de ese ítem solo en esa delegación
-                    (el ponderador sigue siendo el mismo). Si la meta ya existe, se actualiza.
+                    (el ponderador sigue siendo el mismo). Si elige un funcionario, la meta es solo para esa persona: reemplaza la de su cargo en ese ítem
+                    y usa el cargo del funcionario. Si la meta ya existe, se actualiza.
                 </p>
                 <form method="post" action="{% url 'indicadores:guardar_metas' %}" class="mt-3">
                     {% csrf_token %}
@@ -364,8 +365,17 @@ Los formularios de eliminar llevan data-confirmar: base.html pide la confirmaci�
                             </select>
                         </div>
                         <div class="col-md-4">
+                            <label class="form-label fw-semibold" for="meta_funcionario">Funcionario <span class="fw-normal text-muted">(opcional: meta individual)</span></label>
+                            <select name="funcionario" id="meta_funcionario" class="form-select">
+                                <option value="" selected>Ninguno: meta del cargo</option>
+                                {% for funcionario in funcionarios_meta %}
+                                <option value="{{ funcionario.id }}">{{ funcionario.get_full_name|default:funcionario.username }} · {{ funcionario.cargo.nombre }}{% if funcionario.delegacion %} · {{ funcionario.delegacion }}{% endif %}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label fw-semibold" for="meta_cargo">Cargo destino</label>
-                            <select name="cargo" id="meta_cargo" class="form-select" required>
+                            <select name="cargo" id="meta_cargo" class="form-select">
                                 <option value="" selected disabled>Seleccione un cargo...</option>
                                 {% for cargo in cargos %}
                                 <option value="{{ cargo.id }}">{{ cargo.nombre }}</option>
@@ -395,6 +405,22 @@ Los formularios de eliminar llevan data-confirmar: base.html pide la confirmaci�
                     <div class="alert alert-warning mt-3 mb-0">No hay un periodo vigente. Créelo en la pestaña Periodos para poder definir metas.</div>
                     {% endif %}
                 </form>
+                <script>
+                    // Meta individual: el cargo es el del funcionario y el alcance no se usa
+                    (function () {
+                        var funcionario = document.getElementById('meta_funcionario');
+                        if (!funcionario) { return; }
+                        function actualizar() {
+                            var individual = funcionario.value !== '';
+                            ['meta_cargo', 'meta_alcance'].forEach(function (id) {
+                                var campo = document.getElementById(id);
+                                if (campo) { campo.disabled = individual; }
+                            });
+                        }
+                        funcionario.addEventListener('change', actualizar);
+                        actualizar();
+                    })();
+                </script>
             </div>
             {% else %}
             <div class="alert alert-light border small"><i class="bi bi-eye me-1"></i>Vista de consulta: las metas y las ponderaciones las definen el Coordinador y el Administrador.</div>
@@ -468,13 +494,14 @@ Los formularios de eliminar llevan data-confirmar: base.html pide la confirmaci�
                 {% endif %}
                 {% for grupo in metas_agrupadas %}
                 <h6 class="fw-bold mt-3 {% if grupo.general %}text-danger{% endif %}"><i class="bi {% if grupo.general %}bi-building{% else %}bi-geo-alt{% endif %} me-1"></i>{{ grupo.nombre }}</h6>
-                {% if not grupo.general %}<p class="text-muted small mb-1">Los ítems que no aparecen aquí usan la meta general.</p>{% endif %}
+                {% if grupo.individual %}<p class="text-muted small mb-1">Cada una reemplaza, solo para esa persona, la meta de su cargo en ese ítem. El ponderador es el de su cargo.</p>
+                {% elif not grupo.general %}<p class="text-muted small mb-1">Los ítems que no aparecen aquí usan la meta general.</p>{% endif %}
                 {% for bloque in grupo.cargos %}
                 <div class="tarjeta-tabla table-responsive mt-2 mb-3">
                     <table class="table table-hover tabla-sgr mb-0">
                         <thead>
                             <tr>
-                                <th colspan="4">{{ bloque.cargo.nombre }}</th>
+                                <th colspan="4">{{ bloque.titulo|default:bloque.cargo.nombre }}</th>
                             </tr>
                             <tr class="text-center">
                                 <th>Ítem</th>
@@ -493,7 +520,7 @@ Los formularios de eliminar llevan data-confirmar: base.html pide la confirmaci�
                                     {% if meta.editable %}
                                     <div class="d-flex gap-1 justify-content-center">
                                         <a href="{% url 'indicadores:meta_editar' meta.pk %}" class="btn btn-sm btn-outline-warning"><i class="bi bi-pencil-square me-1"></i>Modificar</a>
-                                        <form method="post" action="{% url 'indicadores:meta_eliminar' meta.pk %}" data-confirmar="¿Eliminar la meta de {{ meta.item.nombre }} para {{ bloque.cargo.nombre }}?">
+                                        <form method="post" action="{% url 'indicadores:meta_eliminar' meta.pk %}" data-confirmar="¿Eliminar la meta de {{ meta.item.nombre }} para {{ bloque.titulo|default:bloque.cargo.nombre }}?">
                                             {% csrf_token %}
                                             <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>Eliminar</button>
                                         </form>

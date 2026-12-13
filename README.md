@@ -280,7 +280,7 @@ Las vistas se protegen con `@login_required` o con `@permiso_requerido(permiso, 
 | Registrar atenciones sociales | Sí | No | No | Sí |
 | Modificar y eliminar actividades | Sí | No | No | No |
 | Validar o rechazar la ejecución | Sí | No | Sí (su delegación) | No |
-| Asignar encargado a una actividad pendiente | Sí | Sí | Sí (su delegación) | Al registrar, de su delegación |
+| Asignar o cambiar el encargado de una actividad pendiente | Sí (también al registrarla) | No | Sí (su delegación, desde el detalle) | No |
 | Ver la pantalla de Administración | Sí | Sí | Sí (su delegación) | No |
 | Crear, editar y desactivar usuarios | Sí (todos) | Sí (Delegados y Funcionarios) | Sí (Funcionarios de su delegación) | No |
 | Eliminar usuarios (con confirmación) | Sí, si no tienen registros | No | No | No |
@@ -288,6 +288,7 @@ Las vistas se protegen con `@login_required` o con `@permiso_requerido(permiso, 
 | Ponderación de cada ítem por cargo (una para toda la municipalidad) | Agrega y edita | Agrega y edita | Visualiza | No |
 | Metas generales de la municipalidad | Agrega y edita | Agrega y edita | Visualiza | No |
 | Metas propias de una delegación (cambian el valor objetivo de un ítem) | Agrega y edita | Agrega y edita | Visualiza | No |
+| Metas de un funcionario específico (reemplazan la de su cargo en un ítem) | Agrega y edita | Agrega y edita | Visualiza (su delegación) | Ve la suya en Mi Gestión |
 | Ausencias (vacaciones, días administrativos y licencias) | Sí | Sí | Sí (su delegación) | No |
 | Felicitaciones y reclamos | Sí | No | Sí (su delegación) | No |
 | Auditoría (solo lectura) | Sí | Sí | No | No |
@@ -327,7 +328,7 @@ Las contraseñas nuevas deben tener mayúscula, minúscula, número y símbolo (
 
 ## Flujo de una actividad
 
-La **fecha de ingreso** se guarda sola; quien registra elige la **fecha de ejecución**, el **territorio**, opcionalmente un **encargado** (Funcionario de su delegación) y opcionalmente la **solicitud social** a la que responde.
+La **fecha de ingreso** se guarda sola; quien registra elige la **fecha de ejecución**, el **territorio** y, opcionalmente, la **solicitud social** a la que responde. Solo el Administrador puede asignar además un **encargado** al registrarla; después, el encargado lo cambian el Administrador o el Delegado de esa delegación.
 
 | Caso | Estado inicial |
 |---|---|

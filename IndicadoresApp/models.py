@@ -100,13 +100,15 @@ class Periodo(models.Model):
         ordering = ["-fecha_inicio"]
 
 
-def metas_para(cargo_id, periodo, delegacion_id):
+def metas_para(cargo_id, periodo, delegacion_id, usuario_id=None):
     """Metas que se le miden a un cargo en una delegación: por cada ítem ponderado, la meta propia de la delegación
-    si la tiene; si no, la general. Si el cargo no es medible (ponderación bajo 100% o falta una meta), ninguna."""
-    if periodo is None or estado_medicion(cargo_id, periodo, delegacion_id):
+    si la tiene; si no, la general. Con usuario_id, la meta individual de esa persona va primero.
+    Si el cargo no es medible (ponderación bajo 100% o falta una meta), ninguna."""
+    if periodo is None or estado_medicion(cargo_id, periodo, delegacion_id, usuario_id):
         return MetaDesempeno.objects.none()
-    # La ponderación es una sola para toda la municipalidad (Ponderacion); la delegación solo cambia el valor objetivo
-    ids = [meta.pk for meta in metas_aplicables(cargo_id, periodo, delegacion_id).values()]
+    # La ponderación es una sola para toda la municipalidad (Ponderacion); la delegación y la meta individual solo
+    # cambian el valor objetivo
+    ids = [meta.pk for meta in metas_aplicables(cargo_id, periodo, delegacion_id, usuario_id).values()]
     metas = MetaDesempeno.objects.filter(pk__in=ids).select_related('item', 'periodo')
     return metas.order_by('item__id')
 
@@ -128,9 +130,17 @@ class MetaDesempeno(models.Model):
     # el valor objetivo de la general solo en esa delegación. Ambas las definen el Coordinador y el Administrador.
     delegacion = models.ForeignKey('UsuarioApp.Delegacion', on_delete=models.PROTECT, null=True, blank=True,
                                    related_name='metas', verbose_name="Delegación (vacío = general)")
+    # Meta de un funcionario específico: reemplaza, solo para esa persona, el valor objetivo de su cargo en ese ítem
+    # (sobre la meta de su delegación y la general). El ponderador sigue siendo el de su cargo. Se guarda con el
+    # cargo que la persona tenía al asignarla: si cambia de cargo, la meta individual deja de aplicarse.
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True,
+                                related_name='metas_individuales', verbose_name="Funcionario (vacío = meta del cargo)")
 
     def __str__(self):
-        alcance = self.delegacion or "General"
+        if self.usuario_id:
+            alcance = self.usuario.get_full_name() or self.usuario.username
+        else:
+            alcance = self.delegacion or "General"
         return f"{self.cargo} - {self.item} ({self.periodo}, {alcance})"
 
     def calcular_meta_esperada(self, fecha):
@@ -402,26 +412,29 @@ def total_ponderacion(cargo_id, periodo, excluir_item=None):
     return sum((p.ponderador for p in ponderaciones), Decimal('0'))
 
 
-def metas_aplicables(cargo_id, periodo, delegacion_id):
-    """{ítem: meta} para cada ítem ponderado del cargo: la meta de la delegación si existe; si no, la general."""
+def metas_aplicables(cargo_id, periodo, delegacion_id, usuario_id=None):
+    """{ítem: meta} para cada ítem ponderado del cargo, en este orden: la meta individual del funcionario (si se pasa
+    usuario_id y la tiene), la meta de la delegación y, si no hay, la general."""
     metas = MetaDesempeno.objects.filter(cargo_id=cargo_id, periodo=periodo)
+    del_cargo = metas.filter(usuario__isnull=True)
     aplicables = {}
     for item_id in Ponderacion.objects.filter(cargo_id=cargo_id, periodo=periodo).values_list('item_id', flat=True):
-        propia = metas.filter(item_id=item_id, delegacion_id=delegacion_id).first() if delegacion_id else None
-        meta = propia or metas.filter(item_id=item_id, delegacion__isnull=True).first()
+        individual = metas.filter(item_id=item_id, usuario_id=usuario_id).first() if usuario_id else None
+        propia = del_cargo.filter(item_id=item_id, delegacion_id=delegacion_id).first() if delegacion_id else None
+        meta = individual or propia or del_cargo.filter(item_id=item_id, delegacion__isnull=True).first()
         if meta is not None:
             aplicables[item_id] = meta
     return aplicables
 
 
-def estado_medicion(cargo_id, periodo, delegacion_id=None):
+def estado_medicion(cargo_id, periodo, delegacion_id=None, usuario_id=None):
     """'' si el cargo se puede medir; si no, el motivo. Se mide solo con la ponderación completa (100%) y con una
-    meta (general o de la delegación) para cada ítem ponderado."""
+    meta (individual, de la delegación o general) para cada ítem ponderado."""
     total = total_ponderacion(cargo_id, periodo)
     if total != 100:
         return f"La ponderación de este cargo suma {total}% y debe sumar 100%: todavía no se mide."
     faltan = Ponderacion.objects.filter(cargo_id=cargo_id, periodo=periodo).exclude(
-        item_id__in=metas_aplicables(cargo_id, periodo, delegacion_id).keys())
+        item_id__in=metas_aplicables(cargo_id, periodo, delegacion_id, usuario_id).keys())
     if faltan.exists():
         nombres = ', '.join(p.item.nombre for p in faltan.select_related('item'))
         return f"Falta la meta de: {nombres}. Este cargo todavía no se mide."
