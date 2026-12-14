@@ -181,14 +181,19 @@ class RegistroActividadTest(BaseActividades):
         self.assertFalse(hasattr(Actividad(), 'contacto'))
         self.assertFalse(hasattr(Actividad(), 'telefono'))
 
-    def test_encargado_desde_el_formulario_solo_de_su_delegacion(self):
+    def test_encargado_desde_el_formulario_solo_lo_elige_el_admin(self):
         self.entrar('55555555-5')
         candidatos = list(self.client.get(reverse('actividades:actividad_crear')).context['form'].fields['encargado'].queryset)
-        self.assertEqual(candidatos, [self.companero])  # ni él mismo ni el de Rural
-        self.registrar(encargado=self.otro.pk)  # de otra delegación: no se acepta
-        self.assertEqual(Actividad.objects.count(), 0)
+        self.assertEqual(candidatos, [])  # el Funcionario no asigna su actividad a otro
         self.registrar(encargado=self.companero.pk, fecha_realizacion=(self.hoy + timedelta(days=2)).isoformat())
-        self.assertEqual(Actividad.objects.get().encargado, self.companero)
+        self.assertEqual(Actividad.objects.count(), 0)  # aunque lo envíe a mano, no se acepta
+        self.entrar('11111111-1')
+        candidatos = list(self.client.get(reverse('actividades:actividad_crear')).context['form'].fields['encargado'].queryset)
+        self.assertIn(self.otro, candidatos)  # al registrar, el Admin elige entre todos los funcionarios
+        actividad = self.crear()
+        candidatos = list(self.client.get(reverse('actividades:actividad_editar', args=[actividad.pk])).context['form'].fields['encargado'].queryset)
+        self.assertIn(self.companero, candidatos)
+        self.assertNotIn(self.admin, candidatos)
 
 
 @override_settings(MEDIA_ROOT='/tmp/sgr_test_media')
@@ -254,14 +259,13 @@ class EvidenciaYEncargadoTest(BaseActividades):
         ajena = self.crear(usuario=self.otro, territorio=self.territorio_rural)
         self.assertIsNone(self.asignar(ajena, self.otro))
 
-    def test_coordinador_y_admin_asignan_en_todas_las_delegaciones(self):
+    def test_admin_asigna_en_todas_las_delegaciones_y_el_coordinador_no(self):
         actividad = self.crear()
-        self.entrar('22222222-2')  # el Coordinador asigna encargados en cualquier delegación...
-        self.assertIsNone(self.asignar(actividad, self.otro))  # ...pero solo Funcionarios de la delegación de la actividad
-        self.assertEqual(self.asignar(actividad, self.companero), self.companero)
+        self.entrar('22222222-2')  # el Coordinador ya no asigna ni cambia encargados
+        self.assertIsNone(self.asignar(actividad, self.companero))
         ajena = self.crear(usuario=self.otro, territorio=self.territorio_rural)
-        self.assertIsNone(self.asignar(ajena, self.companero))  # Las Compañías no queda a cargo de una de Rural
         self.entrar('11111111-1')
+        self.assertIsNone(self.asignar(actividad, self.otro))  # solo Funcionarios de la delegación de la actividad
         self.assertIsNone(self.asignar(ajena, self.companero))
         # Al modificar la actividad, el Admin también elige solo entre los de esa delegación
         from ActividadesApp.forms import funcionarios_para

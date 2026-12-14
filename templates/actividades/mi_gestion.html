@@ -419,7 +419,7 @@
                         <tbody>
                             {% for meta in metas %}
                             <tr>
-                                <td class="text-start">{{ meta.item_nombre }}</td>
+                                <td class="text-start">{{ meta.item_nombre }}{% if meta.meta_individual %} <span class="badge bg-light text-dark border ms-1" title="Meta asignada a usted, en lugar de la de su cargo">Meta individual</span>{% endif %}</td>
                                 <td>{{ meta.ponderador }}%</td>
                                 <td>{% if dias_ausente %}{{ meta.meta_ajustada|floatformat:1 }} <small class="text-muted d-block">(de {{ meta.meta_trimestre }})</small>{% else %}{{ meta.meta_trimestre }}{% endif %}</td>
                                 <td>{{ meta.avance_actual }}</td>

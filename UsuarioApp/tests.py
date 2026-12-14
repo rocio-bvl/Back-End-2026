@@ -375,7 +375,7 @@ class RolesYPermisosTest(TestCase):
         self.assertFalse(detalle.context['puede_registrar_evidencia'])
         self.assertFalse(detalle.context['puede_comentar'])
         self.assertFalse(detalle.context['puede_programar'])
-        self.assertTrue(detalle.context['puede_asignar'])  # sí asigna encargados en cualquier delegación
+        self.assertFalse(detalle.context['puede_asignar'])  # tampoco asigna ni cambia encargados
         self.assertRedirects(self.client.get(reverse('actividades:verificacion')), reverse('actividades:mi_gestion'))
 
     # ----- Ponderación (Admin y Coordinador) -----

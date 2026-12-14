@@ -233,7 +233,7 @@ class Usuario(AbstractUser):
         return self.tiene_rol(ROLES_VERIFICACION)
 
     def puede_asignar_encargado(self):
-        """Admin y Coordinador en todas las delegaciones; el Delegado, en la suya."""
+        """El Administrador en todas las delegaciones; el Delegado, en la suya. El Coordinador y el Funcionario no."""
         return self.tiene_rol(ROLES_ASIGNAN_ENCARGADO)
 
     def puede_usar_chatbot(self):

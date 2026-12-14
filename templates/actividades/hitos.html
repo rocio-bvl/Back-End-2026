@@ -47,7 +47,7 @@ destacado. Cada tarjeta abre el detalle de la actividad (?desde=hitos para volve
                         <div class="d-flex flex-wrap gap-2 mt-2 small">
                             <span class="badge hito-etiqueta">{{ a.item.nombre }}</span>
                             {% if a.territorio %}<span class="text-muted"><i class="bi bi-geo-alt me-1"></i>{{ a.territorio }}</span>{% endif %}
-                            {% if not codigo_delegacion or codigo_delegacion == 'GENERAL' %}<span class="text-muted"><i class="bi bi-building me-1"></i>{{ a.usuario.delegacion|default:"General" }}</span>{% endif %}
+                            {% if not codigo_delegacion or codigo_delegacion == 'GENERAL' %}<span class="text-muted"><i class="bi bi-building me-1"></i>{{ a.delegacion|default:"General" }}</span>{% endif %}
                         </div>
                     </div>
                     <!-- Responsable destacado -->

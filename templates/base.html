@@ -21,7 +21,6 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/sgr-panel.css' %}?v=2026-12-01">
-    <link rel="stylesheet" href="{% static 'css/styles.css' %}?v=2026-11-07">
     {% if user.puede_usar_chatbot %}
     <!-- Asistente de chat con IA: solo Admin, Coordinador, Delegado y superusuario -->
     <link rel="stylesheet" href="{% static 'css/chatbot.css' %}">
@@ -333,5 +332,15 @@
 <script src="{% static 'js/chatbot.js' %}"></script>
 {% endif %}
 {% block extra_js %}{% endblock %}
+{% if user.is_authenticated %}
+<script>
+    // Pantallas con sesión: si el navegador las muestra desde su memoria al presionar "Atrás" (back-forward cache), se
+    // vuelven a pedir al servidor. Así, después de cerrar sesión, "Atrás" lleva al inicio de sesión y no muestra datos
+    // (defecto D-11, prueba CP-SEL-019). Con la sesión abierta, la recarga muestra los datos al día
+    window.addEventListener('pageshow', function (evento) {
+        if (evento.persisted) { window.location.reload(); }
+    });
+</script>
+{% endif %}
 </body>
 </html>

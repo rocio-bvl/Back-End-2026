@@ -53,6 +53,11 @@ class Actividad(models.Model):
     servicio = models.ForeignKey('UsuarioApp.Catalogo', on_delete=models.PROTECT, null=True, blank=True, related_name='actividades_servicio', limit_choices_to={'tipo': 'SERVICIO'}, verbose_name="Servicio")
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='actividades', verbose_name="Registrada por")
     encargado = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='actividades_a_cargo', verbose_name="Encargado")
+    # Delegación donde se registró: la de su titular en ese momento. Si el funcionario se cambia de delegación, lo que
+    # registró antes se queda en la antigua (la ve y la valida ese Delegado, y cuenta en su Resumen); lo nuevo va a la
+    # nueva. Se completa sola al crear la actividad (save)
+    delegacion = models.ForeignKey('UsuarioApp.Delegacion', on_delete=models.PROTECT, null=True, blank=True,
+                                   related_name='actividades_registradas', verbose_name="Delegación (al registrarla)")
     # Gestión: actividad que ingresa el Delegado. Queda registrada, pero nunca suma puntaje
     es_gestion = models.BooleanField(default=False, verbose_name="Gestión del Delegado (sin puntaje)")
     solicitud = models.ForeignKey('AtencionSocial', on_delete=models.SET_NULL, null=True, blank=True, related_name='actividades', verbose_name="Solicitud social vinculada")
@@ -65,6 +70,11 @@ class Actividad(models.Model):
         return f"{self.folio()} - {self.accion}"
 
     # ----- atributos derivados (/) del diagrama -----
+    def save(self, *args, **kwargs):
+        if self._state.adding and self.delegacion_id is None and self.usuario_id is not None:
+            self.delegacion_id = self.usuario.delegacion_id  # la delegación de su titular al registrarla
+        super().save(*args, **kwargs)
+
     def folio(self):
         return f"ACT{self.pk}"
 

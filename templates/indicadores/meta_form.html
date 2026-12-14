@@ -14,7 +14,11 @@
                     <div class="alert alert-danger">{% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}</div>
                     {% endif %}
                     <dl class="row small mb-4">
+                        {% if meta.usuario %}
+                        <dt class="col-sm-4 text-muted">Funcionario</dt><dd class="col-sm-8">{{ meta.usuario.get_full_name|default:meta.usuario.username }} <span class="badge bg-light text-dark border ms-1">Meta individual</span></dd>
+                        {% else %}
                         <dt class="col-sm-4 text-muted">Alcance</dt><dd class="col-sm-8">{{ meta.delegacion|default:"General (toda la municipalidad)" }}</dd>
+                        {% endif %}
                         <dt class="col-sm-4 text-muted">Cargo</dt><dd class="col-sm-8">{{ meta.cargo }}</dd>
                         <dt class="col-sm-4 text-muted">Ítem de gestión</dt><dd class="col-sm-8">{{ meta.item.nombre }}</dd>
                         <dt class="col-sm-4 text-muted">Periodo</dt><dd class="col-sm-8">{{ meta.periodo }}</dd>

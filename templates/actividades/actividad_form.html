@@ -63,21 +63,18 @@
                                 {% for error in form.fecha_realizacion.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}
                             </div>
 
-                            <!-- Encargado: la gestión del Delegado es suya, no lleva -->
-                            {% if not es_delegado %}
-                            {# Por defecto el encargado es quien registra (valor vacío). "Seleccionar otro encargado" abre la lista con buscador #}
+                            {# Encargado: solo lo elige el Administrador. Al registrar, el Funcionario para quien ingresa la actividad (obligatorio); #}
+                            {# al modificar, otro encargado de la misma delegación. El Funcionario y el Delegado no ven este bloque #}
+                            {% if form.fields.encargado.queryset %}
                             <div class="col-12">
-                                <label class="form-label fw-semibold d-block">{{ form.encargado.label }}</label>
+                                <label class="form-label fw-semibold d-block">{% if para_funcionario %}Funcionario que realizará la actividad <span class="text-danger">*</span>{% else %}{{ form.encargado.label }}{% endif %}</label>
                                 <input type="hidden" name="encargado" id="id_encargado" value="{{ form.encargado.value|default_if_none:'' }}">
                                 <div class="encargado-actual d-flex flex-wrap align-items-center gap-2 {% if form.encargado.errors %}is-invalid{% endif %}">
-                                    <span class="encargado-chip"><i class="bi bi-person-check me-1"></i><span id="nombre_encargado">{% if modo_edicion %}{{ actividad.usuario.get_full_name|default:actividad.usuario.username }}{% else %}{{ request.user.get_full_name|default:request.user.username }}{% endif %}</span> <small class="text-muted" id="detalle_encargado">(quien registra)</small></span>
-                                    {% if form.fields.encargado.queryset %}
-                                    <button type="button" class="btn btn-sm btn-outline-dark" id="abrir_encargado" aria-expanded="false" aria-controls="panel_encargado"><i class="bi bi-people me-1"></i>Seleccionar otro encargado</button>
-                                    <button type="button" class="btn btn-sm btn-link text-muted d-none" id="quitar_encargado">Volver a quien registra</button>
-                                    {% endif %}
+                                    <span class="encargado-chip"><i class="bi bi-person-check me-1"></i><span id="nombre_encargado">{% if para_funcionario %}Sin funcionario elegido{% else %}{{ actividad.usuario.get_full_name|default:actividad.usuario.username }}{% endif %}</span> <small class="text-muted" id="detalle_encargado" data-defecto="{% if para_funcionario %}(obligatorio){% else %}(quien registra){% endif %}" data-elegido="{% if para_funcionario %}(realizará la actividad){% else %}(encargado){% endif %}">{% if para_funcionario %}(obligatorio){% else %}(quien registra){% endif %}</small></span>
+                                    <button type="button" class="btn btn-sm btn-outline-dark" id="abrir_encargado" aria-expanded="false" aria-controls="panel_encargado"><i class="bi bi-people me-1"></i>{% if para_funcionario %}Elegir funcionario{% else %}Seleccionar otro encargado{% endif %}</button>
+                                    <button type="button" class="btn btn-sm btn-link text-muted d-none" id="quitar_encargado">{% if para_funcionario %}Quitar{% else %}Volver a quien registra{% endif %}</button>
                                 </div>
                                 {% for error in form.encargado.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
-                                {% if form.fields.encargado.queryset %}
                                 <div class="encargado-panel card border-0 mt-2" id="panel_encargado" hidden>
                                     <div class="card-body p-2">
                                         <input type="search" id="buscar_encargado" class="form-control form-control-sm mb-2" placeholder="Buscar funcionario por nombre o territorio..." aria-label="Buscar funcionario">
@@ -92,7 +89,6 @@
                                         <p class="text-muted small m-2 d-none" id="sin_encargados">Ningún funcionario coincide con la búsqueda.</p>
                                     </div>
                                 </div>
-                                {% endif %}
                             </div>
                             {% endif %}
 
@@ -141,11 +137,29 @@
                                     <label class="form-label fw-semibold" for="id_imagen">Fotografía</label>
                                     <input type="file" name="imagen" id="id_imagen" class="form-control {% if form.imagen.errors %}is-invalid{% endif %}" accept=".jpg,.jpeg,.png">
                                     {% for error in form.imagen.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}
-                                    <label class="form-label fw-semibold mt-3" for="id_comentario">{{ form.comentario.label }}</label>
+                                    <label class="form-label fw-semibold mt-3" for="id_comentario">{{ form.comentario.label }} <span class="text-muted fw-normal">(opcional)</span></label>
                                     <textarea name="comentario" id="id_comentario" rows="2" class="form-control {% if form.comentario.errors %}is-invalid{% endif %}">{{ form.comentario.value|default:'' }}</textarea>
+                                    <div class="form-text" id="ayuda_descripcion">Se habilita al elegir una fotografía.</div>
                                     {% for error in form.comentario.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}
                                 </div>
                             </div>
+                            <script>
+    // Evidencia: es opcional, pero si se agrega, la fotografía es lo principal. La descripción se habilita solo al
+    // elegir una fotografía; si se quita la fotografía, la descripción se borra y vuelve a quedar deshabilitada
+    (function () {
+        var foto = document.getElementById('id_imagen'), descripcion = document.getElementById('id_comentario');
+        var ayuda = document.getElementById('ayuda_descripcion');
+        if (!foto || !descripcion) { return; }
+        function actualizar() {
+            var hay = foto.files && foto.files.length > 0;
+            descripcion.disabled = !hay;
+            if (!hay) { descripcion.value = ''; }
+            if (ayuda) { ayuda.classList.toggle('d-none', hay); }
+        }
+        foto.addEventListener('change', actualizar);
+        actualizar();
+    })();
+</script>
                             {% endif %}
                         </div>
 
@@ -195,7 +209,8 @@
                 });
             });
         }
-        // Encargado: por defecto quien registra; "Seleccionar otro encargado" abre la lista con buscador
+        // Encargado (solo Admin): al modificar, por defecto quien registra; al registrar, el funcionario elegido (obligatorio).
+        // El botón abre la lista con buscador
         (function () {
             var campo = document.getElementById('id_encargado'), panel = document.getElementById('panel_encargado');
             var abrir = document.getElementById('abrir_encargado'), quitar = document.getElementById('quitar_encargado');
@@ -206,7 +221,7 @@
                 var elegido = Array.prototype.find.call(opciones, function (o) { return o.dataset.id === id; });
                 campo.value = elegido ? id : '';
                 nombre.textContent = elegido ? elegido.dataset.nombre : registra;
-                detalle.textContent = elegido ? '(encargado)' : '(quien registra)';
+                detalle.textContent = elegido ? detalle.dataset.elegido : detalle.dataset.defecto;
                 quitar.classList.toggle('d-none', !elegido);
                 Array.prototype.forEach.call(opciones, function (o) { o.classList.toggle('active', o === elegido); o.setAttribute('aria-selected', o === elegido); });
             }

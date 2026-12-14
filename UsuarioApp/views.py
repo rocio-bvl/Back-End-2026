@@ -9,7 +9,7 @@ from AuditoriaApp.registro import registrar_auditoria
 from django.db.models import Q, ProtectedError
 
 from ActividadesApp.models import Territorio
-from IndicadoresApp.forms import MetaForm, PonderacionForm, PeriodoForm
+from IndicadoresApp.forms import MetaForm, PonderacionForm, PeriodoForm, funcionarios_con_cargo
 from IndicadoresApp.models import MetaDesempeno, Ponderacion, Periodo, periodo_vigente
 from UsuarioApp.forms import UsuarioCrearForm, UsuarioEditarForm, PerfilForm, DelegacionForm, TerritorioFormSet
 from UsuarioApp.funciones import limpiar_rut, acceso_denegado, opciones_delegacion, permiso_requerido, delegacion_seleccionada
@@ -37,8 +37,9 @@ def iniciar_sesion(request):
         rut = datos['username']
         usuario = Usuario.objects.filter(username=rut).first()
         form = AuthenticationForm(request, data=datos)
-        # Límite de intentos (OWASP A07): con el RUT bloqueado ni siquiera se revisa la contraseña
-        bloqueo = minutos_bloqueo_restantes(rut, usuario) if rut else 0
+        # Límite de intentos (OWASP A07), por IP: con el RUT bloqueado desde esta IP (o la IP bloqueada) ni siquiera
+        # se revisa la contraseña. Desde otro equipo, el dueño de la cuenta sigue entrando
+        bloqueo = minutos_bloqueo_restantes(request, rut, usuario) if rut else 0
         if bloqueo:
             registrar_bloqueo(request, rut)
         elif form.is_valid():
@@ -53,7 +54,7 @@ def iniciar_sesion(request):
                                     "Intente de nuevo en unos minutos o avise al Administrador.")
         elif rut:
             registrar_fallo(request, rut, 'Contraseña incorrecta o RUT no registrado')
-            bloqueo = minutos_bloqueo_restantes(rut, usuario)
+            bloqueo = minutos_bloqueo_restantes(request, rut, usuario)
     else:
         form = AuthenticationForm(request)
 
@@ -130,7 +131,7 @@ def metas_agrupadas(periodo, usuario, solo_alcance=False, alcance=None, texto=''
     grupos = []
     if periodo is None:
         return grupos
-    metas = MetaDesempeno.objects.filter(periodo=periodo).select_related('cargo', 'item', 'delegacion')
+    metas = MetaDesempeno.objects.filter(periodo=periodo, usuario__isnull=True).select_related('cargo', 'item', 'delegacion')
     if solo_alcance:
         metas = metas.filter(delegacion=alcance)
     elif usuario.es_delegado():
@@ -142,17 +143,48 @@ def metas_agrupadas(periodo, usuario, solo_alcance=False, alcance=None, texto=''
     for meta in metas.order_by('delegacion__nombre_visible', 'cargo__nombre', 'item__id'):
         alcance = str(meta.delegacion) if meta.delegacion else 'General (toda la municipalidad)'
         if alcance_actual is None or alcance_actual['nombre'] != alcance:
-            alcance_actual = {'nombre': alcance, 'general': meta.delegacion is None, 'cargos': []}
+            alcance_actual = {'nombre': alcance, 'general': meta.delegacion is None, 'individual': False, 'cargos': []}
             grupos.append(alcance_actual)
             cargo_actual = None
         if cargo_actual is None or cargo_actual['cargo'] != meta.cargo:
-            cargo_actual = {'cargo': meta.cargo, 'metas': [], 'total': 0}
+            cargo_actual = {'cargo': meta.cargo, 'titulo': meta.cargo.nombre, 'metas': [], 'total': 0}
             alcance_actual['cargos'].append(cargo_actual)
         meta.editable = usuario.puede_editar_meta(meta)
         cargo_actual['metas'].append(meta)
     # Las generales primero
     grupos.sort(key=lambda grupo: not grupo['general'])
     return grupos
+
+
+def metas_individuales_agrupadas(periodo, usuario, delegacion=None, texto=''):
+    """Metas asignadas a un funcionario específico, agrupadas por persona (un solo grupo, "Metas individuales").
+    Con una delegación elegida en el selector, solo las de sus funcionarios; el Delegado ve solo las de la suya.
+    texto: el mismo buscador de la pestaña Metas (cargo, ítem o nombre del funcionario)."""
+    if periodo is None:
+        return []
+    metas = MetaDesempeno.objects.filter(periodo=periodo, usuario__isnull=False).select_related(
+        'cargo', 'item', 'usuario', 'usuario__delegacion')
+    if usuario.es_delegado():
+        metas = metas.filter(usuario__delegacion_id=usuario.delegacion_id)
+    elif delegacion is not None:
+        metas = metas.filter(usuario__delegacion=delegacion)
+    if texto:
+        metas = metas.filter(Q(cargo__nombre__icontains=texto) | Q(item__nombre__icontains=texto)
+                             | Q(usuario__first_name__icontains=texto) | Q(usuario__last_name__icontains=texto))
+    bloques = []
+    actual = None
+    for meta in metas.order_by('usuario__first_name', 'usuario__last_name', 'item__id'):
+        if actual is None or actual['usuario'] != meta.usuario:
+            persona = meta.usuario.get_full_name() or meta.usuario.username
+            actual = {'usuario': meta.usuario, 'cargo': meta.cargo, 'metas': [], 'total': 0,
+                      'titulo': f"{persona} · {meta.cargo.nombre} · {meta.usuario.delegacion or 'Sin delegación'}"}
+            bloques.append(actual)
+        meta.editable = usuario.puede_editar_meta(meta)
+        actual['metas'].append(meta)
+    if not bloques:
+        return []
+    return [{'nombre': 'Metas individuales (por funcionario)', 'general': False, 'individual': True,
+             'cargos': bloques}]
 
 
 def ponderaciones_por_cargo(periodo, usuario):
@@ -260,6 +292,9 @@ def administracion(request):
     # El buscador se aplica después de decidir el alcance: así no confunde "sin resultados" con "sin metas propias"
     buscar_meta = request.GET.get('q_meta', '').strip()
     grupos_metas = metas_agrupadas(periodo, usuario, solo_alcance=True, alcance=delegacion_elegida, texto=buscar_meta)
+    # Las metas individuales se listan aparte, con los funcionarios de la delegación elegida (o de todas, en General)
+    delegacion_individuales = None if vista == 'delegado' else (delegacion_seleccionada(request)[1])
+    grupos_metas += metas_individuales_agrupadas(periodo, usuario, delegacion_individuales, buscar_meta)
     buscar_delegacion = request.GET.get('q_delegacion', '').strip()
 
     data = {
@@ -275,6 +310,7 @@ def administracion(request):
         'hay_periodo': periodo is not None,
         'cargos': Cargo.objects.filter(estado='ACTIVO'),
         'items_gestion': Catalogo.objects.filter(tipo='ITEM_GESTION', estado='ACTIVO').order_by('id'),
+        'funcionarios_meta': funcionarios_con_cargo() if usuario.puede_gestionar_metas() else [],
         'metas_agrupadas': grupos_metas,
         'aviso_metas': aviso_metas,
         'form_meta': MetaForm(usuario=usuario, periodo=periodo) if usuario.puede_gestionar_metas() else None,
