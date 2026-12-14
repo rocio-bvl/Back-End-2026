@@ -5,7 +5,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     {# Respaldo sin JavaScript: vuelve al inicio a los 3 segundos #}
-    <meta http-equiv="refresh" content="3;url={% url 'users:login' %}">
+    {# Respaldo sin JavaScript. Va después del paso con JavaScript (3,05 s): si se adelantara, el navegador guardaría esta
+       página en el historial y "Atrás" volvería a ella ya desvanecida (pantalla roja sin contenido, defecto D-11) #}
+    <meta http-equiv="refresh" content="5;url={% url 'users:login' %}">
     <title>Sesión cerrada | Ilustre Municipalidad de La Serena</title>
     {% include 'components/favicon.html' %}
     {% comment %}Página intermedia al cerrar sesión: logo de la Municipalidad con animación y paso suave al inicio (login.html).
@@ -65,6 +67,11 @@
                 document.body.classList.add('saliendo');
                 setTimeout(function () { window.location.replace(destino); }, reducido ? 0 : 450);
             }, reducido ? 900 : 2600);
+            // Si el navegador muestra esta página desde su caché al presionar "Atrás", ya no corren los temporizadores:
+            // se pasa directo al inicio de sesión en vez de quedar en la pantalla desvanecida
+            window.addEventListener('pageshow', function (evento) {
+                if (evento.persisted) { window.location.replace(destino); }
+            });
         })();
     </script>
 </body>

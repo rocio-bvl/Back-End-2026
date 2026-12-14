@@ -137,11 +137,29 @@
                                     <label class="form-label fw-semibold" for="id_imagen">Fotografía</label>
                                     <input type="file" name="imagen" id="id_imagen" class="form-control {% if form.imagen.errors %}is-invalid{% endif %}" accept=".jpg,.jpeg,.png">
                                     {% for error in form.imagen.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}
-                                    <label class="form-label fw-semibold mt-3" for="id_comentario">{{ form.comentario.label }}</label>
+                                    <label class="form-label fw-semibold mt-3" for="id_comentario">{{ form.comentario.label }} <span class="text-muted fw-normal">(opcional)</span></label>
                                     <textarea name="comentario" id="id_comentario" rows="2" class="form-control {% if form.comentario.errors %}is-invalid{% endif %}">{{ form.comentario.value|default:'' }}</textarea>
+                                    <div class="form-text" id="ayuda_descripcion">Se habilita al elegir una fotografía.</div>
                                     {% for error in form.comentario.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}
                                 </div>
                             </div>
+                            <script>
+    // Evidencia: es opcional, pero si se agrega, la fotografía es lo principal. La descripción se habilita solo al
+    // elegir una fotografía; si se quita la fotografía, la descripción se borra y vuelve a quedar deshabilitada
+    (function () {
+        var foto = document.getElementById('id_imagen'), descripcion = document.getElementById('id_comentario');
+        var ayuda = document.getElementById('ayuda_descripcion');
+        if (!foto || !descripcion) { return; }
+        function actualizar() {
+            var hay = foto.files && foto.files.length > 0;
+            descripcion.disabled = !hay;
+            if (!hay) { descripcion.value = ''; }
+            if (ayuda) { ayuda.classList.toggle('d-none', hay); }
+        }
+        foto.addEventListener('change', actualizar);
+        actualizar();
+    })();
+</script>
                             {% endif %}
                         </div>
 

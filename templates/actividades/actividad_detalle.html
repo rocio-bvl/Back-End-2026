@@ -144,16 +144,35 @@
                     {% if actividad.estado == 'RECHAZADA' %}<p class="small text-muted">Fue rechazada: revise la observación.</p>{% endif %}
                     <form method="post" action="{% url 'actividades:registrar_evidencia' actividad.pk %}" enctype="multipart/form-data">
                         {% csrf_token %}
+                        <h6 class="fw-bold mb-2">Evidencia <span class="text-muted fw-normal">(opcional)</span></h6>
                         <div class="mb-3">
-                            <label class="form-label fw-semibold" for="id_imagen">Fotografía (opcional)</label>
+                            <label class="form-label fw-semibold" for="id_imagen">Fotografía</label>
                             <input type="file" name="imagen" id="id_imagen" class="form-control" accept=".jpg,.jpeg,.png">
                         </div>
                         <div class="mb-3">
-                            <label class="form-label fw-semibold" for="id_comentario">Descripción de la fotografía (opcional)</label>
+                            <label class="form-label fw-semibold" for="id_comentario">Descripción de la fotografía <span class="text-muted fw-normal">(opcional)</span></label>
                             <textarea name="comentario" id="id_comentario" class="form-control" rows="2"></textarea>
+                            <div class="form-text" id="ayuda_descripcion">Se habilita al elegir una fotografía.</div>
                         </div>
                         <button type="submit" class="btn btn-muni-v2 w-100 fw-bold"><i class="bi bi-check2-circle me-1"></i>{% if actividad.estado == 'RECHAZADA' %}Enviar a validación{% else %}Marcar como realizada{% endif %}</button>
                     </form>
+                    <script>
+    // Evidencia: es opcional, pero si se agrega, la fotografía es lo principal. La descripción se habilita solo al
+    // elegir una fotografía; si se quita la fotografía, la descripción se borra y vuelve a quedar deshabilitada
+    (function () {
+        var foto = document.getElementById('id_imagen'), descripcion = document.getElementById('id_comentario');
+        var ayuda = document.getElementById('ayuda_descripcion');
+        if (!foto || !descripcion) { return; }
+        function actualizar() {
+            var hay = foto.files && foto.files.length > 0;
+            descripcion.disabled = !hay;
+            if (!hay) { descripcion.value = ''; }
+            if (ayuda) { ayuda.classList.toggle('d-none', hay); }
+        }
+        foto.addEventListener('change', actualizar);
+        actualizar();
+    })();
+</script>
                 </div>
             </div>
             {% elif actividad.estado == 'EVIDENCIA_INGRESADA' %}

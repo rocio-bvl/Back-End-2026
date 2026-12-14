@@ -195,10 +195,10 @@ class ActividadForm(SolicitanteMixin, forms.Form):
     territorio = forms.ModelChoiceField(queryset=Territorio.objects.none(), label="Territorio / sector",
                                         empty_label="Seleccione un territorio...")
     fecha_realizacion = forms.DateField(required=False, label="Fecha de realización",
-                                        widget=forms.DateInput(attrs={'type': 'date'}))
+                                        widget=forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'))
     comentario = forms.CharField(required=False, label="Descripción de la fotografía",
                                 widget=forms.Textarea(attrs={'rows': 2}))
-    imagen = forms.ImageField(required=False, label="Fotografía (opcional)")
+    imagen = forms.ImageField(required=False, label="Fotografía")
     encargado = forms.ModelChoiceField(queryset=Usuario.objects.none(), required=False, label="Encargado de la actividad",
                                     empty_label="Quien registra")
     solicitud = forms.ModelChoiceField(queryset=AtencionSocial.objects.none(), required=False,
@@ -333,10 +333,12 @@ class ActividadForm(SolicitanteMixin, forms.Form):
 
 
 class EvidenciaForm(forms.Form):
-    """Informar que la actividad se realizó. La foto es opcional; la descripción, solo si se sube la foto."""
+    """Informar que la actividad se realizó. La evidencia es opcional: la actividad puede marcarse realizada sin ella
+    (el Delegado o el Administrador deciden si suma puntaje). Si se agrega evidencia, la fotografía es lo principal y la
+    descripción solo se acepta junto con una fotografía."""
     comentario = forms.CharField(required=False, label="Descripción de la fotografía",
                                  widget=forms.Textarea(attrs={'rows': 2}))
-    imagen = forms.ImageField(required=False, label="Fotografía (opcional)")
+    imagen = forms.ImageField(required=False, label="Fotografía")
 
     def clean_comentario(self):
         return self.cleaned_data['comentario'].strip()
@@ -358,7 +360,7 @@ class EvidenciaForm(forms.Form):
 
 class FechaRealizacionForm(forms.Form):
     """Asignar (o cambiar) la fecha en que se realizará una actividad pendiente."""
-    fecha_realizacion = forms.DateField(label="Fecha en que se realizará", widget=forms.DateInput(attrs={'type': 'date'}))
+    fecha_realizacion = forms.DateField(label="Fecha en que se realizará", widget=forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'))
 
     def clean_fecha_realizacion(self):
         fecha = self.cleaned_data['fecha_realizacion']
@@ -437,8 +439,10 @@ class OrganizacionForm(forms.ModelForm):
             'numero_registro_directorio': "N° registro de directorio",
         }
         widgets = {
-            'fecha_constitucion': forms.DateInput(attrs={'type': 'date'}),
-            'fecha_inscripcion': forms.DateInput(attrs={'type': 'date'}),
+            # format: el campo de fecha del navegador solo acepta AAAA-MM-DD. Sin él, al editar, las fechas guardadas
+            # se mostraban vacías y el formulario exigía volver a escribirlas (defecto D-12, prueba CP-SEL-034)
+            'fecha_constitucion': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+            'fecha_inscripcion': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
             'socios_activos': forms.NumberInput(attrs={'min': 0}),
             'numero_registro_directorio': forms.NumberInput(attrs={'min': 0}),
         }
