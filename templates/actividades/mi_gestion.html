@@ -363,6 +363,7 @@
             {% if muestra_mis_actividades %}
             <div class="tab-pane fade {% if activa == 'mias' or activa == 'resumen' and tipo_tablero == 'administrativo' %}show active{% endif %}" id="tab-mias" role="tabpanel">
                 {% include 'actividades/components/tabla_actividades.html' with filas=mis_actividades vacio="Todavía no registra actividades." %}
+                {% include 'actividades/components/paginacion.html' with pagina=pagina_mias enlace=enlace_mias %}
             </div>
 
             <div class="tab-pane fade {% if activa == 'pendientes' %}show active{% endif %}" id="tab-pendientes" role="tabpanel">
@@ -480,6 +481,7 @@
                     </div>
                 </div>
                 {% include 'actividades/components/tabla_actividades.html' with filas=actividades_delegacion vacio="No hay actividades registradas en esta delegación." con_responsable=True %}
+                {% include 'actividades/components/paginacion.html' with pagina=pagina_delegacion enlace=enlace_delegacion %}
             </div>
             {% endif %}
         </div>

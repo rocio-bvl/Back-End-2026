@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Q, F, Value, ProtectedError
+from django.db.models import Q, F, Value, Count, ProtectedError
 from django.db.models.functions import Replace
 from django.http import JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
@@ -144,10 +144,13 @@ def mi_gestion(request):
     periodo = periodo_vigente(hoy)
     base = Actividad.objects.select_related('item', 'usuario', 'delegacion', 'encargado', 'territorio', 'solicitud')
 
-    # 1. Mis actividades: las que registré y las que me asignaron como encargado
+    # 1. Mis actividades: las que registré y las que me asignaron como encargado.
+    # La tabla se pagina (POR_PAGINA filas): con un año de registros, armar todas las filas en cada carga hacía la
+    # página lenta y pesada (prueba de estrés). Los pendientes se consultan aparte, así no dependen de la página.
     mias = base.filter(Q(usuario=usuario) | Q(encargado=usuario))
-    mis_actividades = [fila_actividad(a, usuario) for a in mias]
-    pendientes = [a for a in mis_actividades if a['estado_codigo'] in ESTADOS_PENDIENTES + ['RECHAZADA']]
+    pagina_mias = Paginator(mias, POR_PAGINA).get_page(request.GET.get('pag_mias'))
+    mis_actividades = [fila_actividad(a, usuario) for a in pagina_mias]
+    pendientes = [fila_actividad(a, usuario) for a in mias.filter(estado__in=ESTADOS_PENDIENTES + ['RECHAZADA'])]
     pendientes.sort(key=lambda a: (a['fecha_realizacion'] is None, a['fecha_realizacion'] or hoy))
 
     # 2. Indicadores del perfil
@@ -183,6 +186,8 @@ def mi_gestion(request):
     ve_delegacion = vista_global or usuario.es_delegado()
     codigo, delegacion, nombre = delegacion_seleccionada(request)
     actividades_delegacion = []
+    pagina_delegacion = None
+    conteo_delegacion = {}
     funcionarios_delegacion = []
     filtro_funcionario = request.GET.get('funcionario', '')
     if ve_delegacion:
@@ -194,7 +199,9 @@ def mi_gestion(request):
         funcionarios_delegacion = Usuario.objects.filter(pk__in=de_la_delegacion.values('usuario')).order_by('first_name')
         if filtro_funcionario.isdigit():
             de_la_delegacion = de_la_delegacion.filter(Q(usuario_id=filtro_funcionario) | Q(encargado_id=filtro_funcionario))
-        actividades_delegacion = [fila_actividad(a, usuario) for a in de_la_delegacion]
+        pagina_delegacion = Paginator(de_la_delegacion, POR_PAGINA).get_page(request.GET.get('pag_delegacion'))
+        actividades_delegacion = [fila_actividad(a, usuario) for a in pagina_delegacion]
+        conteo_delegacion = conteo_por_estado(de_la_delegacion)
 
         if vista_global:
             # Admin y Coordinador no tienen actividades propias que medir: las tarjetas resumen lo que muestra la tabla
@@ -216,7 +223,14 @@ def mi_gestion(request):
         'pendientes': pendientes,
         # Admin y Coordinador no tienen pestañas propias: solo ven las actividades de todas las delegaciones
         'vista_global': vista_global,
-        'muestra_mis_actividades': not vista_global and (usuario.puede_agregar_actividad() or bool(mis_actividades)),
+        'muestra_mis_actividades': not vista_global and (usuario.puede_agregar_actividad() or mias.exists()),
+        'pagina_mias': pagina_mias,
+        'pagina_delegacion': pagina_delegacion,
+        'enlace_mias': enlace_pagina(request, 'pag_mias', 'mias'),
+        'enlace_delegacion': enlace_pagina(request, 'pag_delegacion', 'delegacion'),
+        # Cantidad por estado de todas las actividades (no solo de la página), para el gráfico de estados
+        'conteo_mias': conteo_por_estado(mias),
+        'conteo_delegacion': conteo_delegacion,
         'metas_en_tope': [meta['item_nombre'] for meta in metas if meta['en_tope']],
         'dias_ausente': dias_ausente,
         'tope': periodo.tope_cumplimiento if periodo else None,
@@ -250,6 +264,23 @@ def mi_gestion(request):
     data.update(datos_tendencia(request, usuario, periodo, hoy, data['tipo_tablero'], delegacion, data['delegacion_actual']))
     data['graficos']['tendencia'] = data['tendencia']
     return render(request, 'actividades/mi_gestion.html', data)
+
+
+# Filas por página en las tablas de actividades de Mi Gestión
+POR_PAGINA = 25
+
+
+def conteo_por_estado(consulta):
+    """Cuántas actividades hay en cada estado, contadas en la base de datos (no fila por fila)."""
+    return dict(consulta.order_by().values_list('estado').annotate(total=Count('id')))
+
+
+def enlace_pagina(request, parametro, pestana):
+    """Inicio del enlace a otra página de una tabla: conserva los filtros elegidos y abre la misma pestaña."""
+    parametros = request.GET.copy()
+    parametros.pop(parametro, None)
+    parametros['pestana'] = pestana
+    return '?' + parametros.urlencode() + '&' + parametro + '='
 
 
 # Estados de las actividades en el gráfico de Mi Gestión: código, nombre y color
@@ -294,8 +325,7 @@ def datos_graficos(data):
     - barras: cumplimiento por ítem (funcionario), puntaje por delegación (Admin y Coordinador) o los
       responsables con menor avance (Delegado), con una línea de referencia."""
     propias = data['tipo_tablero'] == 'administrativo'
-    filas = data['mis_actividades'] if propias else data['actividades_delegacion']
-    conteo = Counter(fila['estado_codigo'] for fila in filas)
+    conteo = data['conteo_mias'] if propias else data['conteo_delegacion']
     estados = [{'etiqueta': nombre, 'valor': conteo.get(codigo, 0), 'color': color}
                for codigo, nombre, color in ESTADOS_GRAFICO]
     avance, barras = None, None

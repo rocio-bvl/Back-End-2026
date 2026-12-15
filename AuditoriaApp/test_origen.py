@@ -30,6 +30,7 @@ class OrigenTest(TestCase):
         self.assertEqual(canal_de(self.factory.get('/admin/AuditoriaApp/auditoria/')), 'ADMIN')
         self.assertEqual(canal_de(self.factory.get('/actividades/')), 'SGR')
 
+    @override_settings(AUDITORIA_CONFIAR_PROXY=False)  # sin proxy, sin importar el valor del .env
     def test_x_forwarded_for_se_ignora_sin_proxy(self):
         peticion = self.factory.get('/', REMOTE_ADDR='10.0.0.1', HTTP_X_FORWARDED_FOR='1.2.3.4')
         self.assertEqual(ip_de(peticion), '10.0.0.1')  # nadie puede falsear su IP escribiendo el encabezado

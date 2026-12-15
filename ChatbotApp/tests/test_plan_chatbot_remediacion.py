@@ -33,7 +33,7 @@ from ChatbotApp.guardrails import (
 from ChatbotApp.management.commands import evaluar_guardrails as comando_guardrails
 from ChatbotApp.management.commands import purgar_chatbot as comando_purgar
 from ChatbotApp.models import EventoChatbot, LimiteConsulta, MensajeChat
-from ChatbotApp.test_plan_chatbot import BaseChatbotTest, CHATBOT_DE_PRUEBA, enviar
+from ChatbotApp.tests.test_plan_chatbot import BaseChatbotTest, CHATBOT_DE_PRUEBA, enviar
 from ChatbotApp.views import (
     _clave_cache, _digest_historial, _historial_para_guardrail, _recortar_historial,
     contexto_para_el_proveedor,
