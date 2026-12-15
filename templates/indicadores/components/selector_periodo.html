@@ -1,0 +1,13 @@
+{# RF-008: elegir un periodo anterior para consultar sus resultados. Conserva los demás filtros de la página #}
+{% if periodos %}
+<form method="get" class="d-flex align-items-center gap-2 selector-periodo">
+    {% for clave, valor in request.GET.items %}{% if clave != 'periodo' and clave != 'pag_mias' and clave != 'pag_delegacion' %}<input type="hidden" name="{{ clave }}" value="{{ valor }}">{% endif %}{% endfor %}
+    <label for="selector_periodo" class="small text-muted text-nowrap mb-0"><i class="bi bi-calendar3 me-1"></i>Periodo</label>
+    <select name="periodo" id="selector_periodo" class="form-select form-select-sm" onchange="this.form.submit()">
+        {% for per in periodos %}
+        <option value="{{ per.pk }}" {% if per.pk == periodo.pk %}selected{% endif %}>{{ per }}{% if per.periodo_cerrado %} (cerrado){% endif %}</option>
+        {% endfor %}
+    </select>
+    <noscript><button type="submit" class="btn btn-sm btn-outline-secondary">Ver</button></noscript>
+</form>
+{% endif %}

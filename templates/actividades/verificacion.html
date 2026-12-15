@@ -66,6 +66,10 @@
                         {% endif %}
                     </div>
 
+                    {% if evidencia_seleccionada.documento %}
+                    <p class="mb-3"><a href="{{ evidencia_seleccionada.documento.url }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-file-earmark-pdf me-1"></i>Descargar el documento adjunto</a></p>
+                    {% endif %}
+
                     <form method="post" action="{% url 'actividades:validar_evidencia' evidencia_seleccionada.id %}">
                         {% csrf_token %}
                         <div class="mb-3">
@@ -102,4 +106,4 @@
         </div>
     </div>
 </main>
-{% endblock %}
+{% endblock %}

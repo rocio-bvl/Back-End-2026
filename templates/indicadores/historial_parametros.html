@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+
+{% block title %}Historial de parámetros | Ilustre Municipalidad de La Serena{% endblock %}
+
+{% block content %}
+<main class="container-fluid p-4">
+    <div class="sgr-encabezado d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h3 class="fw-bold mb-0"><i class="bi bi-clock-history me-2 text-danger"></i>Historial de parámetros</h3>
+            <small class="text-muted">Cada versión de los periodos, metas y ponderaciones: quién la cambió, cuándo, y el valor anterior y el nuevo.</small>
+        </div>
+        <a href="{% url 'users:administracion' %}?pestana=metas{% if periodo %}&periodo={{ periodo.pk }}{% endif %}#goals" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Volver a Metas</a>
+    </div>
+
+    <form method="get" class="card border-0 p-3 mb-4">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label fw-semibold" for="hist_periodo">Periodo</label>
+                <select name="periodo" id="hist_periodo" class="form-select">
+                    <option value="">Todos</option>
+                    {% for per in periodos %}<option value="{{ per.pk }}" {% if per.pk == periodo.pk %}selected{% endif %}>{{ per }}{% if per.periodo_cerrado %} (cerrado){% endif %}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label fw-semibold" for="hist_tipo">Parámetro</label>
+                <select name="tipo" id="hist_tipo" class="form-select">
+                    <option value="">Todos</option>
+                    {% for codigo, nombre in tipos.items %}<option value="{{ codigo }}" {% if codigo == tipo %}selected{% endif %}>{{ nombre }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3 d-grid"><button type="submit" class="btn btn-muni fw-bold"><i class="bi bi-funnel me-1"></i>Filtrar</button></div>
+        </div>
+    </form>
+
+    <div class="card border-0">
+        <div class="tarjeta-tabla table-responsive">
+            <table class="table table-hover tabla-sgr mb-0" id="tabla_historial">
+                <thead>
+                    <tr><th>FECHA</th><th>USUARIO</th><th>CAMBIO</th><th>PARÁMETRO</th><th>VALOR ANTERIOR</th><th>VALOR NUEVO</th></tr>
+                </thead>
+                <tbody>
+                    {% for registro in pagina %}
+                    <tr>
+                        <td class="text-nowrap" data-cell="FECHA">{{ registro.fecha|date:"d/m/Y H:i" }}</td>
+                        <td data-cell="USUARIO">{{ registro.usuario.get_full_name|default:registro.usuario_texto|default:"-" }}</td>
+                        <td data-cell="CAMBIO">{{ registro.get_evento_display }}</td>
+                        <td data-cell="PARÁMETRO">{{ registro.tipo_parametro }}</td>
+                        <td class="small" data-cell="ANTERIOR">{{ registro.valor_anterior|default:"-" }}</td>
+                        <td class="small" data-cell="NUEVO">{{ registro.valor_nuevo|default:"-" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="6" class="text-center text-muted py-4">No hay cambios registrados con estos filtros.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if pagina.paginator.num_pages > 1 %}
+        <div class="d-flex justify-content-between align-items-center p-3 small">
+            <span class="text-muted">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+            <div class="d-flex gap-2">
+                {% if pagina.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="{{ enlace }}{{ pagina.previous_page_number }}">Anterior</a>{% endif %}
+                {% if pagina.has_next %}<a class="btn btn-sm btn-outline-secondary" href="{{ enlace }}{{ pagina.next_page_number }}">Siguiente</a>{% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</main>
+{% endblock %}

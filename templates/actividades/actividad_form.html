@@ -141,6 +141,9 @@
                                     <textarea name="comentario" id="id_comentario" rows="2" class="form-control {% if form.comentario.errors %}is-invalid{% endif %}">{{ form.comentario.value|default:'' }}</textarea>
                                     <div class="form-text" id="ayuda_descripcion">Se habilita al elegir una fotografía.</div>
                                     {% for error in form.comentario.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}
+                                    <label class="form-label fw-semibold mt-3" for="id_documento">Documento <span class="text-muted fw-normal">(opcional, PDF, máx. 5 MB)</span></label>
+                                    <input type="file" name="documento" id="id_documento" class="form-control {% if form.documento.errors %}is-invalid{% endif %}" accept=".pdf,application/pdf">
+                                    {% for error in form.documento.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}
                                 </div>
                             </div>
                             <script>

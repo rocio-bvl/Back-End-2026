@@ -15,9 +15,23 @@ class PeriodoForm(forms.ModelForm):
     class Meta:
         model = Periodo
         fields = ['nombre', 'fecha_inicio', 'fecha_termino', 'dias_computables', 'umbral_verde', 'umbral_ambar',
-                  'umbral_colectivo', 'tope_cumplimiento', 'puntos_felicitacion']
+                  'umbral_colectivo', 'tope_cumplimiento', 'puntos_felicitacion', 'dias_sin_registro_alerta']
         widgets = {'fecha_inicio': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
                    'fecha_termino': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d')}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # RF-030: si no se indica, se usan 5 días (el valor por defecto del periodo)
+        self.fields['dias_sin_registro_alerta'].required = False
+        self.fields['dias_sin_registro_alerta'].min_value = 1
+
+    def clean_dias_sin_registro_alerta(self):
+        dias = self.cleaned_data.get('dias_sin_registro_alerta')
+        if dias is None:
+            return self.instance.dias_sin_registro_alerta if self.instance.pk else 5
+        if dias < 1:
+            raise forms.ValidationError("Los días sin registros para alertar deben ser al menos 1.")
+        return dias
 
     def clean(self):
         datos = super().clean()

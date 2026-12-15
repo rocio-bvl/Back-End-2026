@@ -10,9 +10,14 @@
             <h3 class="fw-bold mb-0"><i class="bi bi-building-gear me-2 text-danger"></i>Resumen Ejecutivo: {{ delegacion_nombre|default:"Delegación Las Compañías" }}</h3>
             {% if periodo %}<small class="text-muted">{{ periodo }}</small>{% endif %}
         </div>
-        {% if perms.IndicadoresApp.add_metadesempeno %}
-        <a href="{% url 'users:administracion' %}?pestana=metas" class="btn btn-sm btn-muni text-nowrap"><i class="bi bi-plus-circle me-1"></i>Agregar Meta</a>
-        {% endif %}
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            {% include 'indicadores/components/selector_periodo.html' %}
+            {# RF-033: exporta el cumplimiento por comisión con la delegación y el periodo elegidos #}
+            <a href="{% url 'indicadores:resumen_delegacion_exportar' %}?{{ request.GET.urlencode }}" class="btn btn-sm btn-outline-dark text-nowrap" title="Descargar en CSV (Excel)"><i class="bi bi-file-earmark-spreadsheet me-1"></i>Exportar</a>
+            {% if perms.IndicadoresApp.add_metadesempeno %}
+            <a href="{% url 'users:administracion' %}?pestana=metas" class="btn btn-sm btn-muni text-nowrap"><i class="bi bi-plus-circle me-1"></i>Agregar Meta</a>
+            {% endif %}
+        </div>
     </div>
 
     <!-- 1. Indicadores de la delegación (tarjetas de color, sgr-panel.css) -->

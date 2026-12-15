@@ -56,8 +56,11 @@
 
     <div class="sgr-encabezado d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <h3 class="fw-bold m-0">Gestión {% if usuario.is_superuser and not usuario.rol %}Admin{% else %}{{ usuario.rol|default:"" }}{% endif %}</h3>
-        {% if periodo %}<span class="badge bg-light text-dark border px-3 py-2"><i class="bi bi-calendar3 me-1"></i>Periodo: {{ periodo }}</span>{% endif %}
+        {% if periodos %}{% include 'indicadores/components/selector_periodo.html' %}{% endif %}
     </div>
+    {% if periodo_anterior %}
+    <div class="alert alert-info small"><i class="bi bi-calendar-check me-1"></i>Está viendo el resultado final de {{ periodo }} (medido al {{ periodo.fecha_termino|date:"d/m/Y" }}){% if periodo.periodo_cerrado %}, un periodo cerrado{% endif %}. <a href="?">Volver al periodo vigente</a>.</div>
+    {% endif %}
 
     <!-- 1. FILA SUPERIOR: Columna izquierda (Ficha + Gráfico por estado debajo) | Columna derecha (Resumen) -->
     <div class="row g-4 mb-4 align-items-stretch">
@@ -242,7 +245,7 @@
                     </div>
 
                     {# Zona B2: lo propio de cada perfil (Administrador, Coordinador y Delegado), que antes era la pestaña Resumen #}
-                    {% if tipo_tablero != 'administrativo' %}{% include plantilla_tablero %}{% endif %}
+                    {% if tipo_tablero != 'administrativo' %}{% include 'indicadores/components/alerta_sin_registro.html' %}{% include plantilla_tablero %}{% endif %}
 
                     {% if ranking_cargo %}
                     <div class="border rounded p-3">

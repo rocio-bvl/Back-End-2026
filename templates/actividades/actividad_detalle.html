@@ -100,6 +100,7 @@
                         </div>
                         {% if ej.comentario %}<p class="mb-1 mt-2">{{ ej.comentario }}</p>{% endif %}
                         {% if ej.imagen %}<a href="{{ ej.imagen.url }}" target="_blank" rel="noopener" class="small"><i class="bi bi-image me-1"></i>Ver fotografía</a>{% else %}<small class="text-muted">Sin fotografía</small>{% endif %}
+                        {% if ej.documento %}<a href="{{ ej.documento.url }}" class="small ms-3"><i class="bi bi-file-earmark-pdf me-1"></i>Descargar documento</a>{% endif %}
                         {% if ej.observacion %}<div class="alert alert-light border small mt-2 mb-0"><strong>Observación de {{ ej.verificador.get_full_name|default:ej.verificador }}:</strong> {{ ej.observacion }}</div>{% endif %}
                     </div>
                     {% empty %}
@@ -153,6 +154,11 @@
                             <label class="form-label fw-semibold" for="id_comentario">Descripción de la fotografía <span class="text-muted fw-normal">(opcional)</span></label>
                             <textarea name="comentario" id="id_comentario" class="form-control" rows="2"></textarea>
                             <div class="form-text" id="ayuda_descripcion">Se habilita al elegir una fotografía.</div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="id_documento">Documento <span class="text-muted fw-normal">(opcional, PDF, máx. 5 MB)</span></label>
+                            <input type="file" name="documento" id="id_documento" class="form-control" accept=".pdf,application/pdf">
+                            <div class="form-text">Acta, lista de asistencia u oficio que respalde la actividad.</div>
                         </div>
                         <button type="submit" class="btn btn-muni-v2 w-100 fw-bold"><i class="bi bi-check2-circle me-1"></i>{% if actividad.estado == 'RECHAZADA' %}Enviar a validación{% else %}Marcar como realizada{% endif %}</button>
                     </form>

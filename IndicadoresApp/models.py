@@ -24,6 +24,10 @@ class Periodo(models.Model):
     # Lo que suma cada felicitación al cumplimiento total del funcionario (puntos porcentuales). Lo fija el Admin
     puntos_felicitacion = models.DecimalField(max_digits=5, decimal_places=2, default=1,
                                               verbose_name="Puntos por felicitación (pp)")
+    # RF-030 y RF-037: días seguidos sin registrar actividades desde los que el sistema alerta (HU-19). db_default:
+    # datos_iniciales.sql inserta periodos sin esta columna
+    dias_sin_registro_alerta = models.PositiveSmallIntegerField(default=5, db_default=5,
+                                                                verbose_name="Días sin registros para alertar")
 
     def __str__(self):
         return self.nombre_completo()
@@ -77,6 +81,12 @@ class Periodo(models.Model):
 
     def periodo_cerrado(self):
         return self.estado == 'CERRADO'
+
+    def fecha_de_medicion(self, hoy=None):
+        """Fecha a la que se miden los indicadores del periodo: hoy si está en curso; su último día si ya terminó
+        (RF-008: al consultar un periodo anterior se ve su resultado final, no uno parcial)."""
+        hoy = hoy or timezone.localdate()
+        return min(hoy, self.fecha_termino)
 
     def cerrar(self):
         self.estado = 'CERRADO'

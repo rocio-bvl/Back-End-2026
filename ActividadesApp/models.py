@@ -202,6 +202,10 @@ class Evidencia(models.Model):
     version = models.PositiveSmallIntegerField(default=1, verbose_name="Versión")
     imagen = models.ImageField(upload_to='evidencias/', blank=True, default="", verbose_name="Fotografía (opcional, JPG/PNG, máx. 5 MB)")
     comentario = models.TextField(blank=True, default="", verbose_name="Descripción de la fotografía")
+    # RF-012: además de la fotografía se puede adjuntar un documento (acta, lista de asistencia, oficio) en PDF.
+    # db_default: datos_iniciales.sql inserta evidencias sin esta columna
+    documento = models.FileField(upload_to='evidencias/documentos/', blank=True, default="", db_default="",
+                                 max_length=150, verbose_name="Documento (opcional, PDF, máx. 5 MB)")
     fecha = models.DateTimeField(default=timezone.now, verbose_name="Fecha")
     estado_revision = models.CharField(max_length=10, choices=estados_evidencia, default='PENDIENTE', verbose_name="Estado de revisión")
     actividad = models.ForeignKey(Actividad, on_delete=models.CASCADE, related_name='evidencias', verbose_name="Actividad")

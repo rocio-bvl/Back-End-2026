@@ -237,7 +237,10 @@ def administracion(request):
     Delegado: los Funcionarios de su delegación (filtra por territorio) y las metas, solo para consultar."""
 
     usuario = request.user
-    periodo = periodo_vigente()
+    vigente = periodo_vigente()
+    # RF-007: las metas y ponderaciones se ven y se definen para el periodo elegido (?periodo=); por defecto, el vigente
+    elegido = request.GET.get('periodo', '')
+    periodo = (Periodo.objects.filter(pk=elegido).first() if elegido.isdigit() else None) or vigente
 
     # ----- Usuarios, con filtros -----
     filtros = {
@@ -306,8 +309,11 @@ def administracion(request):
         'buscar_delegacion': buscar_delegacion,
         'buscar_meta': buscar_meta,
         'territorios': territorios,
-        'periodo_activo': periodo,
-        'hay_periodo': periodo is not None,
+        'periodo_activo': vigente,
+        'periodo_metas': periodo,
+        # Se pueden guardar metas y ponderaciones si hay periodo y no está cerrado (RF-038)
+        'hay_periodo': periodo is not None and not periodo.periodo_cerrado(),
+        'periodos_metas': Periodo.objects.order_by('-fecha_inicio'),
         'cargos': Cargo.objects.filter(estado='ACTIVO'),
         'items_gestion': Catalogo.objects.filter(tipo='ITEM_GESTION', estado='ACTIVO').order_by('id'),
         'funcionarios_meta': funcionarios_con_cargo() if usuario.puede_gestionar_metas() else [],

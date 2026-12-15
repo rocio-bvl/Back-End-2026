@@ -24,6 +24,22 @@ def validar_imagen(imagen):
     return errores
 
 
+def validar_documento(documento):
+    """RF-012: errores del documento adjunto (vacía si está bien). Se acepta solo PDF de hasta 5 MB, y se revisa el
+    contenido, no solo el nombre: un archivo renombrado .pdf que no empieza como PDF se rechaza."""
+    errores = []
+    if not documento.name.lower().endswith('.pdf'):
+        errores.append("El documento debe ser PDF.")
+    if documento.size > settings.MAX_DOCUMENTO_EVIDENCIA:
+        errores.append("El documento no puede superar 5 MB.")
+    if not errores:
+        inicio = documento.read(5)
+        documento.seek(0)
+        if inicio != b'%PDF-':
+            errores.append("Envíe un documento PDF válido. El archivo que envió no es un PDF.")
+    return errores
+
+
 def territorios_para(usuario):
     """Territorios que puede elegir el usuario: los de su delegación (o todos, si no tiene delegación)."""
     territorios = Territorio.objects.filter(estado='ACTIVO').select_related('delegacion')
@@ -199,6 +215,7 @@ class ActividadForm(SolicitanteMixin, forms.Form):
     comentario = forms.CharField(required=False, label="Descripción de la fotografía",
                                 widget=forms.Textarea(attrs={'rows': 2}))
     imagen = forms.ImageField(required=False, label="Fotografía")
+    documento = forms.FileField(required=False, label="Documento PDF")
     encargado = forms.ModelChoiceField(queryset=Usuario.objects.none(), required=False, label="Encargado de la actividad",
                                     empty_label="Quien registra")
     solicitud = forms.ModelChoiceField(queryset=AtencionSocial.objects.none(), required=False,
@@ -286,6 +303,14 @@ class ActividadForm(SolicitanteMixin, forms.Form):
                 self.add_error('imagen', error)
         return imagen
 
+    def clean_documento(self):
+        documento = self.cleaned_data.get('documento')
+        if documento:
+            errores = validar_documento(documento)
+            if errores:
+                raise forms.ValidationError(errores)
+        return documento
+
     def clean(self):
         datos = super().clean()
         hoy = timezone.localdate()
@@ -306,6 +331,7 @@ class ActividadForm(SolicitanteMixin, forms.Form):
                 self.add_error('fecha_realizacion', "La fecha de realización no puede ser anterior a hoy.")
             datos['comentario'] = ''
             datos['imagen'] = None
+            datos['documento'] = None
             return datos
 
         if fecha is None:
@@ -320,6 +346,7 @@ class ActividadForm(SolicitanteMixin, forms.Form):
             # Es un compromiso: la evidencia se agrega cuando se realice
             datos['comentario'] = ''
             datos['imagen'] = None
+            datos['documento'] = None
         return datos
 
     def estado_inicial(self):
@@ -339,6 +366,7 @@ class EvidenciaForm(forms.Form):
     comentario = forms.CharField(required=False, label="Descripción de la fotografía",
                                  widget=forms.Textarea(attrs={'rows': 2}))
     imagen = forms.ImageField(required=False, label="Fotografía")
+    documento = forms.FileField(required=False, label="Documento PDF")
 
     def clean_comentario(self):
         return self.cleaned_data['comentario'].strip()
@@ -350,6 +378,14 @@ class EvidenciaForm(forms.Form):
             if errores:
                 raise forms.ValidationError(errores)
         return imagen
+
+    def clean_documento(self):
+        documento = self.cleaned_data.get('documento')
+        if documento:
+            errores = validar_documento(documento)
+            if errores:
+                raise forms.ValidationError(errores)
+        return documento
 
     def clean(self):
         datos = super().clean()
