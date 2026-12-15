@@ -26,6 +26,18 @@ El proyecto se levanta con tres servicios definidos en `docker-compose.yml`:
 | `web` | `Dockerfile` (Python 3.11) | Django con Gunicorn en el puerto interno `8000` |
 | `nginx` | `nginx:alpine` | Publica los puertos `80` y `443` y sirve los estáticos; la multimedia pasa por la vista protegida de Django |
 
+### Despliegue automatizado (recomendado)
+
+El script `scripts/desplegar.sh` automatiza la configuración y el despliegue. **No crea ni modifica `.env`**: si el archivo no existe, se detiene y muestra las instrucciones para crearlo.
+
+```
+cp .env.example .env
+# Edite .env (SECRET_KEY, DB_HOST=db, MYSQL_ROOT_PASSWORD, ALLOWED_HOSTS, etc.)
+bash scripts/desplegar.sh
+```
+
+El script pregunta el modo de HTTPS (Let's Encrypt, autofirmado o sin HTTPS), el dominio o IP y los puertos públicos. Con esas respuestas genera `docker-compose.deploy.yml` y `deploy/` (Nginx y override de Compose), levanta los servicios, espera a MariaDB, aplica migraciones, ofrece importar `datos_iniciales.sql` solo si la base está vacía, crea grupos y permisos, carga el conocimiento del chatbot, prepara los estáticos y verifica el sitio. También corrige el healthcheck para que funcione con HTTPS y permite puertos distintos de 80/443 (Let's Encrypt exige el puerto 80).
+
 ### Requisitos
 
 - Docker Engine y Docker Compose v2 (`docker compose`)

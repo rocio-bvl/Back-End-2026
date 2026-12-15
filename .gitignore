@@ -10,6 +10,10 @@ certbot/
 *.pem
 *.crt
 
+# Configuración generada por scripts/desplegar.sh para esta instalación
+docker-compose.deploy.yml
+deploy/
+
 # Python
 __pycache__/
 *.pyc
