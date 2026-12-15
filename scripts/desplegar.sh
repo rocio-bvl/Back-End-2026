@@ -471,6 +471,18 @@ if ! wait_for_db; then
 fi
 ok "MariaDB está lista."
 
+# Verificar que las credenciales de .env coinciden con el volumen existente.
+# Es un error común reutilizar un volumen creado con otro .env: MariaDB conserva
+# los usuarios y contraseñas de la primera inicialización.
+if ! compose exec -T db sh -c \
+  'mariadb -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT 1" >/dev/null 2>&1'; then
+  die "MariaDB ya tiene datos en el volumen, pero MYSQL_ROOT_PASSWORD de .env no coincide con el usuario root existente. Use la contraseña anterior o restablezca las credenciales del volumen."
+fi
+if ! compose exec -T db sh -c \
+  'mariadb -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "SELECT 1" >/dev/null 2>&1'; then
+  die "MariaDB ya tiene datos en el volumen, pero DB_USER/DB_PASSWORD de .env no coinciden con el usuario de la aplicación. Use las credenciales anteriores o restablezca las credenciales del volumen."
+fi
+
 if [[ "$HTTPS_MODE" == "letsencrypt" ]]; then
   info "Solicitando certificado Let's Encrypt para $DOMAIN..."
   export COMPOSE_FILE="$DEPLOY_COMPOSE:$OVERRIDE_COMPOSE"
@@ -486,9 +498,12 @@ fi
 # ---------------------------------------------------------------------------
 # Base de datos, datos iniciales y archivos estáticos
 # ---------------------------------------------------------------------------
-DB_TABLES="$(compose exec -T db sh -c \
-  'mariadb -N -B -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -e "SHOW TABLES" 2>/dev/null' \
-  | wc -l | tr -d ' ' || true)"
+DB_TABLES=""
+if ! DB_TABLES="$(compose exec -T db sh -c \
+  'mariadb -N -B -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -e "SHOW TABLES"')"; then
+  die "No se pudo consultar el estado de la base de datos con las credenciales de .env."
+fi
+DB_TABLES="$(printf '%s\n' "$DB_TABLES" | sed '/^[[:space:]]*$/d' | wc -l | tr -d ' ')"
 DB_TABLES="${DB_TABLES:-0}"
 
 IMPORT_DATA="n"
