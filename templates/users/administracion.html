@@ -299,6 +299,28 @@ Los formularios de eliminar llevan data-confirmar: base.html pide la confirmaci�
         {% endif %}
         <div class="tab-content">
         <div class="tab-pane fade {% if pestana != 'periodos' or not form_periodo %}show active{% endif %}" id="goals">
+            {# RF-007: las metas y ponderaciones pertenecen a un periodo; se eligen aquí y rigen desde ese periodo #}
+            <form method="get" class="card shadow-sm border-0 p-3 mb-4" id="form_periodo_metas">
+                <input type="hidden" name="pestana" value="metas">
+                {% if request.GET.delegacion %}<input type="hidden" name="delegacion" value="{{ request.GET.delegacion }}">{% endif %}
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-5">
+                        <label class="form-label fw-semibold" for="periodo_metas">Periodo de las metas y ponderaciones</label>
+                        <select name="periodo" id="periodo_metas" class="form-select" onchange="this.form.submit()">
+                            {% for per in periodos_metas %}
+                            <option value="{{ per.pk }}" {% if per.pk == periodo_metas.pk %}selected{% endif %}>{{ per }}{% if per.pk == periodo_activo.pk %} (vigente){% endif %}{% if per.periodo_cerrado %} (cerrado){% endif %}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-7 d-flex flex-wrap gap-2 justify-content-md-end">
+                        <noscript><button type="submit" class="btn btn-outline-secondary">Ver</button></noscript>
+                        {% if form_meta %}<a href="{% url 'indicadores:historial_parametros' %}{% if periodo_metas %}?periodo={{ periodo_metas.pk }}{% endif %}" class="btn btn-outline-secondary"><i class="bi bi-clock-history me-1"></i>Historial de cambios</a>{% endif %}
+                    </div>
+                </div>
+                {% if periodo_metas.periodo_cerrado %}
+                <div class="alert alert-secondary small mt-3 mb-0"><i class="bi bi-lock me-1"></i>{{ periodo_metas }} está cerrado: sus metas y ponderaciones se muestran solo para consultar y no se pueden cambiar, así sus resultados se mantienen.</div>
+                {% endif %}
+            </form>
             {% if form_meta %}
             {# Ponderación (RF-006): una sola por cargo e ítem para toda la municipalidad. Coordinador y Administrador #}
             <div class="card shadow-sm border-0 p-3 mb-4">
@@ -309,6 +331,7 @@ Los formularios de eliminar llevan data-confirmar: base.html pide la confirmaci�
                 </p>
                 <form method="post" action="{% url 'indicadores:guardar_ponderacion' %}" class="mt-3">
                     {% csrf_token %}
+                    <input type="hidden" name="periodo" value="{{ periodo_metas.pk|default:'' }}">
                     <div class="row g-3 align-items-end">
                         <div class="col-md-4">
                             <label class="form-label fw-semibold" for="pond_cargo">Cargo</label>
@@ -351,10 +374,11 @@ Los formularios de eliminar llevan data-confirmar: base.html pide la confirmaci�
                 </p>
                 <form method="post" action="{% url 'indicadores:guardar_metas' %}" class="mt-3">
                     {% csrf_token %}
+                    <input type="hidden" name="periodo" value="{{ periodo_metas.pk|default:'' }}">
                     <div class="row g-3 align-items-end">
                         <div class="col-md-4">
                             <label class="form-label fw-semibold" for="meta_periodo">Periodo trimestral</label>
-                            <input type="text" id="meta_periodo" class="form-control" value="{{ periodo_activo.nombre|default:'Sin periodo vigente' }}" readonly>
+                            <input type="text" id="meta_periodo" class="form-control" value="{% if periodo_metas %}{{ periodo_metas }}{% else %}Sin periodo vigente{% endif %}" readonly>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold" for="meta_alcance">Alcance</label>
@@ -401,7 +425,7 @@ Los formularios de eliminar llevan data-confirmar: base.html pide la confirmaci�
                             </button>
                         </div>
                     </div>
-                    {% if not hay_periodo %}
+                    {% if not periodo_metas %}
                     <div class="alert alert-warning mt-3 mb-0">No hay un periodo vigente. Créelo en la pestaña Periodos para poder definir metas.</div>
                     {% endif %}
                 </form>
@@ -589,6 +613,10 @@ Los formularios de eliminar llevan data-confirmar: base.html pide la confirmaci�
                             <label class="form-label fw-semibold" for="per_puntos_felicitacion">Puntos por felicitación</label>
                             <input type="number" name="puntos_felicitacion" id="per_puntos_felicitacion" class="form-control" placeholder="1" step="0.01" required value="1">
                         </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold" for="per_dias_sin_registro_alerta">Días sin registros para alertar</label>
+                            <input type="number" name="dias_sin_registro_alerta" id="per_dias_sin_registro_alerta" class="form-control" placeholder="5" min="1" value="5">
+                        </div>
                         <div class="col-md-4 d-grid">
                             <button type="submit" class="btn btn-muni fw-bold"><i class="bi bi-check-lg me-1"></i>Guardar periodo</button>
                         </div>
@@ -609,6 +637,7 @@ Los formularios de eliminar llevan data-confirmar: base.html pide la confirmaci�
                                 <th>Colectivo</th>
                                 <th>Tope</th>
                                 <th>Felicitación</th>
+                                <th>Alerta sin registros</th>
                                 <th>Estado</th>
                                 <th>Acciones</th>
                             </tr>
@@ -623,10 +652,11 @@ Los formularios de eliminar llevan data-confirmar: base.html pide la confirmaci�
                                 <td>{{ per.umbral_colectivo|floatformat:0 }}%</td>
                                 <td>{{ per.tope_cumplimiento|floatformat:0 }}%</td>
                                 <td>{{ per.puntos_felicitacion }} pp</td>
+                                <td>{{ per.dias_sin_registro_alerta }} días</td>
                                 <td>{% if per.periodo_cerrado %}<span class="badge bg-secondary">Cerrado</span>{% else %}<span class="badge bg-success">Abierto</span>{% endif %}</td>
                                 <td>
                                     <div class="d-flex gap-1 justify-content-center">
-                                        <a href="{% url 'indicadores:periodo_editar' per.pk %}" class="btn btn-sm btn-outline-warning"><i class="bi bi-pencil-square me-1"></i>Modificar</a>
+                                        {% if not per.periodo_cerrado %}<a href="{% url 'indicadores:periodo_editar' per.pk %}" class="btn btn-sm btn-outline-warning"><i class="bi bi-pencil-square me-1"></i>Modificar</a>{% endif %}
                                         <form method="post" action="{% url 'indicadores:periodo_estado' per.pk %}" data-confirmar="{% if per.periodo_cerrado %}¿Reabrir {{ per }}? Se podrán volver a registrar actividades.{% else %}¿Cerrar {{ per }}? No se podrán registrar más actividades en él.{% endif %}">
                                             {% csrf_token %}
                                             <button type="submit" class="btn btn-sm btn-outline-secondary text-nowrap">{% if per.periodo_cerrado %}<i class="bi bi-unlock me-1"></i>Reabrir{% else %}<i class="bi bi-lock me-1"></i>Cerrar{% endif %}</button>
@@ -635,7 +665,7 @@ Los formularios de eliminar llevan data-confirmar: base.html pide la confirmaci�
                                 </td>
                             </tr>
                             {% empty %}
-                            <tr><td colspan="9" class="text-muted py-3">Aún no hay periodos registrados.</td></tr>
+                            <tr><td colspan="10" class="text-muted py-3">Aún no hay periodos registrados.</td></tr>
                             {% endfor %}
                         </tbody>
                     </table>

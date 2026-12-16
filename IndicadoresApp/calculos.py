@@ -96,8 +96,10 @@ class DatosMedicion:
     hacía unas 40 consultas; ahora son unas 6 por pantalla, más una por funcionario con ausencias.
     Aplica las mismas reglas que calcular_avance, metas_aplicables y estado_medicion (models.py)."""
 
-    def __init__(self, periodo, hasta=None):
-        """hasta (fecha): mide como si fuera ese día, contando solo lo realizado hasta entonces (tendencia semanal)."""
+    def __init__(self, periodo, hasta=None, responsables=None):
+        """hasta (fecha): mide como si fuera ese día, contando solo lo realizado hasta entonces (tendencia semanal).
+        responsables (ids): si se indica, solo se cuenta el avance de esas personas. Así la tendencia de un
+        funcionario o de una delegación no recorre las actividades de toda la municipalidad en cada semana."""
         from django.db.models import Count, Q, Sum
         from django.db.models.functions import Coalesce
         from ActividadesApp.models import Actividad
@@ -119,6 +121,10 @@ class DatosMedicion:
                 self.metas[(meta.cargo_id, meta.item_id, meta.delegacion_id)] = meta
         # Avance: la misma regla de calcular_avance, agrupada por responsable (encargado o quien registró) e ítem
         validas = que_suman_puntaje(Actividad.objects.filter(periodo=periodo))
+        if responsables is not None:
+            # Mismo criterio de responsable que el avance: el encargado o, si no tiene, quien la registró
+            validas = validas.filter(Q(encargado_id__in=responsables) |
+                                     Q(encargado_id__isnull=True, usuario_id__in=responsables))
         limite = None
         if hasta is not None:
             # Fin del día de corte como fecha y hora local (no se usa __date: en MySQL depende de sus tablas de
@@ -218,9 +224,10 @@ def tendencia_semanal(periodo, hoy, usuarios):
     if periodo is None:
         return []
     usuarios = list(usuarios)
+    ids = [u.pk for u in usuarios]
     puntos = []
     for corte in cortes_semanales(periodo, hoy):
-        datos = DatosMedicion(periodo, hasta=corte)
+        datos = DatosMedicion(periodo, hasta=corte, responsables=ids)
         filas = [seguimiento_usuario(u, periodo, corte, datos) for u in usuarios if u.cargo_id]
         filas = [f for f in filas if not f['sin_medir']]
         if not filas:

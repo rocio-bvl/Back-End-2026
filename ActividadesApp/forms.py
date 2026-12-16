@@ -24,6 +24,22 @@ def validar_imagen(imagen):
     return errores
 
 
+def validar_documento(documento):
+    """RF-012: errores del documento adjunto (vacía si está bien). Se acepta solo PDF de hasta 5 MB, y se revisa el
+    contenido, no solo el nombre: un archivo renombrado .pdf que no empieza como PDF se rechaza."""
+    errores = []
+    if not documento.name.lower().endswith('.pdf'):
+        errores.append("El documento debe ser PDF.")
+    if documento.size > settings.MAX_DOCUMENTO_EVIDENCIA:
+        errores.append("El documento no puede superar 5 MB.")
+    if not errores:
+        inicio = documento.read(5)
+        documento.seek(0)
+        if inicio != b'%PDF-':
+            errores.append("Envíe un documento PDF válido. El archivo que envió no es un PDF.")
+    return errores
+
+
 def territorios_para(usuario):
     """Territorios que puede elegir el usuario: los de su delegación (o todos, si no tiene delegación)."""
     territorios = Territorio.objects.filter(estado='ACTIVO').select_related('delegacion')
@@ -181,6 +197,12 @@ class SolicitanteMixin:
         return self.solicitante
 
 
+MODOS_REGISTRO = (
+    ('REALIZADA', 'Actividad realizada'),
+    ('PROGRAMAR', 'Programar para una fecha'),
+)
+
+
 class ActividadForm(SolicitanteMixin, forms.Form):
     """Registrar una actividad. La fecha de ingreso se guarda sola; la fecha de realización la elige quien registra:
     - hoy o antes: queda realizada y pasa a validación. La foto es opcional; su descripción, solo si hay foto;
@@ -196,9 +218,13 @@ class ActividadForm(SolicitanteMixin, forms.Form):
                                         empty_label="Seleccione un territorio...")
     fecha_realizacion = forms.DateField(required=False, label="Fecha de realización",
                                         widget=forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'))
+    # Qué se registra: una actividad ya realizada (pasa a validación) o una que se programa para una fecha futura.
+    # Si no se envía (formularios antiguos o edición), se deduce de la fecha
+    modo = forms.ChoiceField(required=False, choices=MODOS_REGISTRO, label="¿Qué desea registrar?")
     comentario = forms.CharField(required=False, label="Descripción de la fotografía",
                                 widget=forms.Textarea(attrs={'rows': 2}))
     imagen = forms.ImageField(required=False, label="Fotografía")
+    documento = forms.FileField(required=False, label="Documento PDF")
     encargado = forms.ModelChoiceField(queryset=Usuario.objects.none(), required=False, label="Encargado de la actividad",
                                     empty_label="Quien registra")
     solicitud = forms.ModelChoiceField(queryset=AtencionSocial.objects.none(), required=False,
@@ -286,6 +312,14 @@ class ActividadForm(SolicitanteMixin, forms.Form):
                 self.add_error('imagen', error)
         return imagen
 
+    def clean_documento(self):
+        documento = self.cleaned_data.get('documento')
+        if documento:
+            errores = validar_documento(documento)
+            if errores:
+                raise forms.ValidationError(errores)
+        return documento
+
     def clean(self):
         datos = super().clean()
         hoy = timezone.localdate()
@@ -306,20 +340,31 @@ class ActividadForm(SolicitanteMixin, forms.Form):
                 self.add_error('fecha_realizacion', "La fecha de realización no puede ser anterior a hoy.")
             datos['comentario'] = ''
             datos['imagen'] = None
+            datos['documento'] = None
             return datos
 
+        modo = datos.get('modo') or ('PROGRAMAR' if fecha is not None and fecha > hoy else 'REALIZADA')
+        datos['modo'] = modo
         if fecha is None:
             if 'fecha_realizacion' not in self.errors:
-                self.add_error('fecha_realizacion', "Indique la fecha de realización.")
+                self.add_error('fecha_realizacion', "Indique la fecha en que se realizará." if modo == 'PROGRAMAR'
+                               else "Indique la fecha en que la realizó.")
             return datos
-        if fecha <= hoy:
-            # Realizada: la foto es opcional y la descripción solo acompaña a la foto
-            if (datos.get('comentario') or '').strip() and not datos.get('imagen'):
-                self.add_error('imagen', "Para agregar una descripción, suba la fotografía.")
-        else:
-            # Es un compromiso: la evidencia se agrega cuando se realice
+        if modo == 'PROGRAMAR':
+            # Compromiso: se fija la fecha en que se realizará y la evidencia se agrega cuando se realice
+            if fecha <= hoy and (self.actividad is None or fecha != self.actividad.fecha_realizacion):
+                self.add_error('fecha_realizacion', "Para programar la actividad, elija una fecha posterior a hoy.")
             datos['comentario'] = ''
             datos['imagen'] = None
+            datos['documento'] = None
+            return datos
+        # Realizada: pasa a validación con o sin evidencia (la evidencia es opcional y la descripción de la
+        # actividad basta); la descripción de la foto solo acompaña a la foto
+        if fecha > hoy:
+            self.add_error('fecha_realizacion', "Una actividad realizada no puede tener una fecha futura. Para una "
+                                                "fecha futura, elija Programar para una fecha.")
+        if (datos.get('comentario') or '').strip() and not datos.get('imagen'):
+            self.add_error('imagen', "Para agregar una descripción, suba la fotografía.")
         return datos
 
     def estado_inicial(self):
@@ -327,7 +372,7 @@ class ActividadForm(SolicitanteMixin, forms.Form):
         datos = self.cleaned_data
         if self.tubo:
             return 'EN_TUBO'
-        if datos['fecha_realizacion'] > timezone.localdate():
+        if datos.get('modo') == 'PROGRAMAR':
             return 'PROGRAMADA'
         return 'EVIDENCIA_INGRESADA'
 
@@ -339,6 +384,7 @@ class EvidenciaForm(forms.Form):
     comentario = forms.CharField(required=False, label="Descripción de la fotografía",
                                  widget=forms.Textarea(attrs={'rows': 2}))
     imagen = forms.ImageField(required=False, label="Fotografía")
+    documento = forms.FileField(required=False, label="Documento PDF")
 
     def clean_comentario(self):
         return self.cleaned_data['comentario'].strip()
@@ -350,6 +396,14 @@ class EvidenciaForm(forms.Form):
             if errores:
                 raise forms.ValidationError(errores)
         return imagen
+
+    def clean_documento(self):
+        documento = self.cleaned_data.get('documento')
+        if documento:
+            errores = validar_documento(documento)
+            if errores:
+                raise forms.ValidationError(errores)
+        return documento
 
     def clean(self):
         datos = super().clean()

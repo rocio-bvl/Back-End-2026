@@ -10,5 +10,5 @@ EVIDENCIA_INGRESADA: tiene evidencia, en revisión. RECHAZADA: se vuelve a agreg
     {% elif estado == 'RECHAZADA' %}bg-danger
     {% elif estado == 'VALIDADA' %}bg-success
     {% else %}bg-gris-50{% endif %}">
-    {% if estado == 'PROGRAMADA' %}PROGRAMADA{% elif estado == 'EN_TUBO' %}EN TUBO{% elif estado == 'EVIDENCIA_INGRESADA' %}EVIDENCIA INGRESADA{% elif estado == 'RECHAZADA' %}RECHAZADA{% elif estado == 'VALIDADA' %}COMPLETADA{% else %}{{ estado }}{% endif %}
+    {% if estado == 'PROGRAMADA' %}PROGRAMADA{% elif estado == 'EN_TUBO' %}EN TUBO{% elif estado == 'EVIDENCIA_INGRESADA' %}POR VALIDAR{% elif estado == 'RECHAZADA' %}RECHAZADA{% elif estado == 'VALIDADA' %}COMPLETADA{% else %}{{ estado }}{% endif %}
 </span>

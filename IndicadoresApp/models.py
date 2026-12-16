@@ -24,6 +24,10 @@ class Periodo(models.Model):
     # Lo que suma cada felicitación al cumplimiento total del funcionario (puntos porcentuales). Lo fija el Admin
     puntos_felicitacion = models.DecimalField(max_digits=5, decimal_places=2, default=1,
                                               verbose_name="Puntos por felicitación (pp)")
+    # RF-030 y RF-037: días seguidos sin registrar actividades desde los que el sistema alerta (HU-19). db_default:
+    # datos_iniciales.sql inserta periodos sin esta columna
+    dias_sin_registro_alerta = models.PositiveSmallIntegerField(default=5, db_default=5,
+                                                                verbose_name="Días sin registros para alertar")
 
     def __str__(self):
         return self.nombre_completo()
@@ -77,6 +81,12 @@ class Periodo(models.Model):
 
     def periodo_cerrado(self):
         return self.estado == 'CERRADO'
+
+    def fecha_de_medicion(self, hoy=None):
+        """Fecha a la que se miden los indicadores del periodo: hoy si está en curso; su último día si ya terminó
+        (RF-008: al consultar un periodo anterior se ve su resultado final, no uno parcial)."""
+        hoy = hoy or timezone.localdate()
+        return min(hoy, self.fecha_termino)
 
     def cerrar(self):
         self.estado = 'CERRADO'
@@ -462,6 +472,6 @@ def que_suman_puntaje(actividades):
     actividad rechazada una vez (el rechazo guarda otorga_puntaje=False) y aprobada después nunca sumaba."""
     from django.db.models import Exists, OuterRef
     from ActividadesApp.models import Validacion
-    sin_puntaje = Validacion.objects.filter(evidencia__actividad=OuterRef('pk'), decision='APROBAR',
-                                            otorga_puntaje=False)
+    sin_puntaje = Validacion.objects.filter(evidencia__actividad=OuterRef('pk'), evidencia__es_avance=False,
+                                            decision='APROBAR', otorga_puntaje=False)
     return actividades.filter(estado='VALIDADA', es_gestion=False).exclude(Exists(sin_puntaje))

@@ -49,7 +49,7 @@
                     {% if evidencia_seleccionada %}
                     <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                         <div>
-                            <p class="mb-1"><strong>Actividad:</strong> <a href="{% url 'actividades:actividad_detalle' evidencia_seleccionada.actividad_id %}">{{ evidencia_seleccionada.folio }}</a> · {{ evidencia_seleccionada.accion }} (versión {{ evidencia_seleccionada.version }} de la evidencia)</p>
+                            <p class="mb-1"><strong>Actividad:</strong> <a href="{% url 'actividades:actividad_detalle' evidencia_seleccionada.actividad_id %}">{{ evidencia_seleccionada.folio }}</a> · {{ evidencia_seleccionada.accion }} (versión {{ evidencia_seleccionada.version }} de la evidencia){% if evidencia_seleccionada.es_avance %} <span class="badge bg-info text-dark">Avance del Tubo de Trabajo</span>{% endif %}</p>
                             <p class="mb-1"><strong>Descripción:</strong> {{ evidencia_seleccionada.descripcion }}</p>
                             <p class="mb-1 small text-muted">Realizada el {{ evidencia_seleccionada.fecha_realizacion|date:"d/m/Y"|default:"-" }}{% if evidencia_seleccionada.depende_externos %} · venía del Tubo de Trabajo{% endif %}{% if evidencia_seleccionada.encargado %} · encargado: {{ evidencia_seleccionada.encargado.get_full_name }}{% endif %}</p>
                             <p class="mb-1"><strong>Persona atendida:</strong> {% if evidencia_seleccionada.solicitante %}{{ evidencia_seleccionada.solicitante.nombre }} · {{ evidencia_seleccionada.solicitante.rut }} · {{ evidencia_seleccionada.solicitante.telefono|default:"Sin teléfono" }}{% else %}Sin registrar{% endif %}</p>
@@ -66,14 +66,19 @@
                         {% endif %}
                     </div>
 
+                    {% if evidencia_seleccionada.documento %}
+                    <p class="mb-3"><a href="{{ evidencia_seleccionada.documento.url }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-file-earmark-pdf me-1"></i>Descargar el documento adjunto</a></p>
+                    {% endif %}
+
                     <form method="post" action="{% url 'actividades:validar_evidencia' evidencia_seleccionada.id %}">
                         {% csrf_token %}
                         <div class="mb-3">
                             <label class="form-label">Observaciones de Verificación</label>
                             <textarea name="observacion" class="form-control" rows="2" placeholder="Obligatoria para rechazar: indique el motivo."></textarea>
-                            <small class="text-muted">Validar completa la actividad. Rechazar no anula la actividad: el responsable debe agregar nuevamente la evidencia.</small>
+                            <small class="text-muted">{% if evidencia_seleccionada.es_avance %}Es un avance: aprobarlo o rechazarlo no cierra la actividad, que sigue en el Tubo hasta que usted la cierre como realizada desde su detalle.{% else %}Validar completa la actividad. Rechazar no anula la actividad: el responsable debe agregar nuevamente la evidencia.{% endif %}</small>
                         </div>
                         {# Solo la acción realizada suma puntaje; la coordinación previa (correos, salón, invitaciones) no #}
+                        {% if not evidencia_seleccionada.es_avance %}
                         <div class="mb-3">
                             <span class="form-label d-block fw-semibold">¿Esta actividad suma puntaje? <small class="text-muted fw-normal">(obligatorio para validar)</small></span>
                             <div class="form-check form-check-inline">
@@ -85,9 +90,10 @@
                                 <label class="form-check-label" for="puntaje_no">No, es parte de la gestión previa</label>
                             </div>
                         </div>
+                        {% endif %}
                         <div class="d-flex gap-2">
                             <button type="submit" name="decision" value="APROBAR" class="btn btn-muni flex-fill">
-                                <i class="bi bi-check-circle me-1"></i> Validar (completar)
+                                <i class="bi bi-check-circle me-1"></i> {% if evidencia_seleccionada.es_avance %}Aprobar avance{% else %}Validar (completar){% endif %}
                             </button>
                             <button type="submit" name="decision" value="RECHAZAR" class="btn btn-muni-b5 flex-fill">
                                 <i class="bi bi-x-circle me-1"></i> Rechazar
@@ -102,4 +108,4 @@
         </div>
     </div>
 </main>
-{% endblock %}
+{% endblock %}

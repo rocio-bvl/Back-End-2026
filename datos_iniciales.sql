@@ -115,26 +115,26 @@ INSERT INTO `ponderacion` (`id`, `ponderador`, `cargo_id`, `item_id`, `periodo_i
 -- Las metas 17 a 19 son propias de Las Compañías: cambian el valor objetivo del cargo 1 solo en esa delegación
 -- (el ponderador es el mismo de la tabla ponderacion).
 -- ---------------------------------------------------------------------------
-INSERT INTO `meta_desempeno` (`id`, `valor_objetivo`, `unidad`, `cargo_id`, `item_id`, `periodo_id`, `delegacion_id`) VALUES
-(1,   60, 'actividades', 1, 1, 1, NULL),
-(2,   24, 'actividades', 1, 2, 1, NULL),
-(3,   12, 'actividades', 1, 3, 1, NULL),
-(4,   30, 'actividades', 2, 1, 1, NULL),
-(5,   30, 'actividades', 2, 2, 1, NULL),
-(6,    6, 'actividades', 2, 3, 1, NULL),
-(7,   45, 'actividades', 3, 1, 1, NULL),
-(8,   20, 'actividades', 3, 2, 1, NULL),
-(9,   60, 'actividades', 1, 1, 2, NULL),
-(10,  24, 'actividades', 1, 2, 2, NULL),
-(11,  12, 'actividades', 1, 3, 2, NULL),
-(12,  30, 'actividades', 2, 1, 2, NULL),
-(13,  30, 'actividades', 2, 2, 2, NULL),
-(14,   6, 'actividades', 2, 3, 2, NULL),
-(15,  45, 'actividades', 3, 1, 2, NULL),
-(16,  20, 'actividades', 3, 2, 2, NULL),
-(17,  50, 'actividades', 1, 1, 2, 2),
-(18,  30, 'actividades', 1, 2, 2, 2),
-(19,  10, 'actividades', 1, 3, 2, 2);
+INSERT INTO `meta_desempeno` (`id`, `valor_objetivo`, `unidad`, `cargo_id`, `item_id`, `periodo_id`, `delegacion_id`, `clave`) VALUES
+(1, 60, 'actividades', 1, 1, 1, NULL, '1:1:1:-:-'),
+(2, 24, 'actividades', 1, 2, 1, NULL, '1:1:2:-:-'),
+(3, 12, 'actividades', 1, 3, 1, NULL, '1:1:3:-:-'),
+(4, 30, 'actividades', 2, 1, 1, NULL, '1:2:1:-:-'),
+(5, 30, 'actividades', 2, 2, 1, NULL, '1:2:2:-:-'),
+(6, 6, 'actividades', 2, 3, 1, NULL, '1:2:3:-:-'),
+(7, 45, 'actividades', 3, 1, 1, NULL, '1:3:1:-:-'),
+(8, 20, 'actividades', 3, 2, 1, NULL, '1:3:2:-:-'),
+(9, 60, 'actividades', 1, 1, 2, NULL, '2:1:1:-:-'),
+(10, 24, 'actividades', 1, 2, 2, NULL, '2:1:2:-:-'),
+(11, 12, 'actividades', 1, 3, 2, NULL, '2:1:3:-:-'),
+(12, 30, 'actividades', 2, 1, 2, NULL, '2:2:1:-:-'),
+(13, 30, 'actividades', 2, 2, 2, NULL, '2:2:2:-:-'),
+(14, 6, 'actividades', 2, 3, 2, NULL, '2:2:3:-:-'),
+(15, 45, 'actividades', 3, 1, 2, NULL, '2:3:1:-:-'),
+(16, 20, 'actividades', 3, 2, 2, NULL, '2:3:2:-:-'),
+(17, 50, 'actividades', 1, 1, 2, 2, '2:1:1:2:-'),
+(18, 30, 'actividades', 1, 2, 2, 2, '2:1:2:2:-'),
+(19, 10, 'actividades', 1, 3, 2, 2, '2:1:3:2:-');
 
 -- ---------------------------------------------------------------------------
 -- Usuarios de prueba (contraseña: Serena2026!). Solo los Funcionarios tienen territorio.

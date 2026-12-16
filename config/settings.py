@@ -220,6 +220,7 @@ MYSQLDUMP = os.getenv('MYSQLDUMP') or 'mysqldump'
 
 # Tamaño máximo de una fotografía de evidencia (5 MB)
 MAX_IMAGEN_EVIDENCIA = 5 * 1024 * 1024
+MAX_DOCUMENTO_EVIDENCIA = 5 * 1024 * 1024  # RF-012: documento PDF adjunto a la evidencia
 
 # messages.error se muestra con la clase de Bootstrap "alert-danger"
 MESSAGE_TAGS = {message_constants.ERROR: 'danger'}
