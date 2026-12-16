@@ -71,7 +71,7 @@ def agregar_actividades_de_ejemplo():
                 # Ingresada el mismo día en que se realizó (así no cuenta para el máximo diario de hoy)
                 ingreso = timezone.make_aware(datetime.combine(fecha, time_(10, 0)))
                 Actividad.objects.create(
-                    fecha=ingreso, solicitud_problema='Atención registrada (dato de ejemplo)', accion='Gestión realizada',
+                    fecha=ingreso, solicitud_problema='Atención registrada (dato de ejemplo)',
                     item_id=item_id, periodo=periodo, usuario=persona, estado='VALIDADA', fecha_realizacion=fecha,
                     territorio=persona.territorio)
 
@@ -213,9 +213,20 @@ class DemoVideo(StaticLiveServerTestCase):
                 self.pausa(0.5)
         self.pausa(0.4)
 
-    def entrar(self, rut, rotulo):
+    def entrar(self, rut, rotulo, desde_bienvenida=False):
+        """desde_bienvenida=True: entra como un usuario nuevo, desde la página de inicio y el botón ACCEDER."""
         self.navegador.delete_all_cookies()
-        self.ir('/usuarios/login/?acceder=1', rotulo)
+        if desde_bienvenida:
+            self.ir('/', rotulo)
+            self.pausa(2.5)
+            boton = self.campo('#btn_acceder')
+            self.resaltar(boton)
+            boton.click()
+            self.esperar(EC.visibility_of_element_located((By.ID, 'id_username')))
+            self.pausa(1.2)
+            self.rotulo(rotulo)
+        else:
+            self.ir('/usuarios/login/?acceder=1', rotulo)
         self.tipear(self.campo('#id_username'), rut, 0.05)
         self.tipear(self.campo('#id_password'), CLAVE, 0.04)
         self.pausa(0.3)
@@ -228,7 +239,7 @@ class DemoVideo(StaticLiveServerTestCase):
         hoy = timezone.localdate()
 
         # 1. Coordinador: dashboard e indicadores
-        self.entrar('22222222-2', 'Perfil Coordinador: inicio de sesión')
+        self.entrar('22222222-2', 'Perfil Coordinador: inicio de sesión', desde_bienvenida=True)
         self.rotulo('Perfil Coordinador · Dashboard e indicadores')
         self.pausa(3)
         self.bajar(450, 3)
@@ -277,7 +288,6 @@ class DemoVideo(StaticLiveServerTestCase):
         # 5. Tubo de compromisos: registrar un compromiso con fecha futura
         self.ir(reverse('actividades:actividad_crear'), 'Tubo de Compromisos · Registrar un compromiso')
         self.tipear(self.campo('#id_solicitud_problema'), 'Reunión con la junta de vecinos por la plaza del sector')
-        self.tipear(self.campo('#id_accion'), 'Reunión con organización')
         self.elegir('#id_item', texto='Visitas, Reuniones con Organizaciones')
         Select(self.campo('#id_territorio')).select_by_visible_text('Sector Alto')
         programar = self.campo('label[for="modo_programar"]')

@@ -4,9 +4,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    {# Respaldo sin JavaScript: vuelve al inicio a los 3 segundos #}
-    {# Respaldo sin JavaScript. Va después del paso con JavaScript (3,05 s): si se adelantara, el navegador guardaría esta
-       página en el historial y "Atrás" volvería a ella ya desvanecida (pantalla roja sin contenido, defecto D-11) #}
+    {% comment %}Respaldo sin JavaScript. Va después del paso con JavaScript (3,05 s): si se adelantara, el navegador guardaría
+    esta página en el historial y "Atrás" volvería a ella ya desvanecida (pantalla roja sin contenido, defecto D-11).
+    Un comentario {# #} de Django debe caber en una sola línea: si ocupa dos, se muestra como texto en la página.{% endcomment %}
     <meta http-equiv="refresh" content="5;url={% url 'users:login' %}">
     <title>Sesión cerrada | Ilustre Municipalidad de La Serena</title>
     {% include 'components/favicon.html' %}
