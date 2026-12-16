@@ -21,7 +21,7 @@
                                 <label class="form-label fw-semibold" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
                                 <input type="{% if campo.name == 'nombre' %}text{% elif 'fecha' in campo.name %}date{% else %}number{% endif %}"
                                        name="{{ campo.html_name }}" id="{{ campo.id_for_label }}"
-                                       {% if campo.name != 'nombre' and 'fecha' not in campo.name %}step="{% if campo.name == 'dias_computables' %}1{% else %}0.01{% endif %}"{% endif %}
+                                       {% if campo.name != 'nombre' and 'fecha' not in campo.name %}step="{% if campo.name == 'dias_computables' or campo.name == 'dias_sin_registro_alerta' %}1{% else %}0.01{% endif %}"{% endif %}
                                        value="{{ campo.value|default_if_none:''|stringformat:'s' }}"
                                        class="form-control {% if campo.errors %}is-invalid{% endif %}">
                                 {% for error in campo.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}

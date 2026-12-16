@@ -48,6 +48,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'AuditoriaApp.origen.OrigenAuditoriaMiddleware',  # IP y canal de cada evento de auditoría (RNF-008)
     'UsuarioApp.middleware.CambioClaveObligatorioMiddleware',  # contraseña temporal: cambio en el primer ingreso
+    'UsuarioApp.middleware.SinCachePrivadaMiddleware',  # pantallas con sesión: el navegador no muestra versiones viejas
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -95,6 +96,9 @@ DATABASES = {
         'ATOMIC_REQUESTS': True,
         # Reutiliza la conexión a MySQL durante 60 segundos en vez de abrir una nueva en cada petición
         'CONN_MAX_AGE': 60,
+        # Antes de reutilizar esa conexión se revisa que siga viva: si MySQL/MariaDB se reinició o la cerró por
+        # inactividad, se abre otra en vez de fallar con "MySQL server has gone away" (error 500)
+        'CONN_HEALTH_CHECKS': True,
     }
 }
 
@@ -108,8 +112,9 @@ AUTH_USER_MODEL = 'UsuarioApp.Usuario'
 LOGIN_URL = 'users:login'
 
 # Inicio de sesión (OWASP A07). Ver UsuarioApp/seguridad.py
-LOGIN_MAX_INTENTOS = 5          # fallos seguidos con un mismo RUT...
-LOGIN_MINUTOS_BLOQUEO = 15      # ...lo bloquean durante estos minutos
+LOGIN_MAX_INTENTOS = 5          # fallos de un mismo RUT desde una misma IP bloquean ese RUT solo desde esa IP...
+LOGIN_MAX_INTENTOS_IP = 20      # ...y estos fallos desde una IP (con cualquier RUT) bloquean esa IP...
+LOGIN_MINUTOS_BLOQUEO = 15      # ...durante estos minutos. Nadie puede bloquear la cuenta de otro desde su equipo
 # Segundo factor (código por correo). Apagado por defecto: mientras los correos de los usuarios sean de ejemplo,
 # nadie recibiría el código. Se enciende con MFA_ACTIVO=True en el .env cuando los correos sean reales.
 MFA_ACTIVO = os.getenv('MFA_ACTIVO', 'False') == 'True'
@@ -215,6 +220,7 @@ MYSQLDUMP = os.getenv('MYSQLDUMP') or 'mysqldump'
 
 # Tamaño máximo de una fotografía de evidencia (5 MB)
 MAX_IMAGEN_EVIDENCIA = 5 * 1024 * 1024
+MAX_DOCUMENTO_EVIDENCIA = 5 * 1024 * 1024  # RF-012: documento PDF adjunto a la evidencia
 
 # messages.error se muestra con la clase de Bootstrap "alert-danger"
 MESSAGE_TAGS = {message_constants.ERROR: 'danger'}

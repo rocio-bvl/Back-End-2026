@@ -53,6 +53,11 @@ class Actividad(models.Model):
     servicio = models.ForeignKey('UsuarioApp.Catalogo', on_delete=models.PROTECT, null=True, blank=True, related_name='actividades_servicio', limit_choices_to={'tipo': 'SERVICIO'}, verbose_name="Servicio")
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='actividades', verbose_name="Registrada por")
     encargado = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='actividades_a_cargo', verbose_name="Encargado")
+    # Delegación donde se registró: la de su titular en ese momento. Si el funcionario se cambia de delegación, lo que
+    # registró antes se queda en la antigua (la ve y la valida ese Delegado, y cuenta en su Resumen); lo nuevo va a la
+    # nueva. Se completa sola al crear la actividad (save)
+    delegacion = models.ForeignKey('UsuarioApp.Delegacion', on_delete=models.PROTECT, null=True, blank=True,
+                                   related_name='actividades_registradas', verbose_name="Delegación (al registrarla)")
     # Gestión: actividad que ingresa el Delegado. Queda registrada, pero nunca suma puntaje
     es_gestion = models.BooleanField(default=False, verbose_name="Gestión del Delegado (sin puntaje)")
     solicitud = models.ForeignKey('AtencionSocial', on_delete=models.SET_NULL, null=True, blank=True, related_name='actividades', verbose_name="Solicitud social vinculada")
@@ -65,6 +70,11 @@ class Actividad(models.Model):
         return f"{self.folio()} - {self.accion}"
 
     # ----- atributos derivados (/) del diagrama -----
+    def save(self, *args, **kwargs):
+        if self._state.adding and self.delegacion_id is None and self.usuario_id is not None:
+            self.delegacion_id = self.usuario.delegacion_id  # la delegación de su titular al registrarla
+        super().save(*args, **kwargs)
+
     def folio(self):
         return f"ACT{self.pk}"
 
@@ -125,7 +135,11 @@ class Actividad(models.Model):
 
     def evidencia_vigente(self):
         """La última evidencia (comentario + foto opcional)."""
-        return self.evidencias.order_by('-version').first()
+        return self.evidencias.filter(es_avance=False).order_by('-version').first()
+
+    def avances(self):
+        """Evidencias de avance de una actividad del Tubo de Trabajo (no deciden el estado: lo decide el cierre)."""
+        return self.evidencias.filter(es_avance=True).order_by('-version')
 
     # Nombre anterior, lo siguen usando algunas plantillas y pruebas
     
@@ -192,7 +206,14 @@ class Evidencia(models.Model):
     version = models.PositiveSmallIntegerField(default=1, verbose_name="Versión")
     imagen = models.ImageField(upload_to='evidencias/', blank=True, default="", verbose_name="Fotografía (opcional, JPG/PNG, máx. 5 MB)")
     comentario = models.TextField(blank=True, default="", verbose_name="Descripción de la fotografía")
+    # RF-012: además de la fotografía se puede adjuntar un documento (acta, lista de asistencia, oficio) en PDF.
+    # db_default: datos_iniciales.sql inserta evidencias sin esta columna
+    documento = models.FileField(upload_to='evidencias/documentos/', blank=True, default="", db_default="",
+                                 max_length=150, verbose_name="Documento (opcional, PDF, máx. 5 MB)")
     fecha = models.DateTimeField(default=timezone.now, verbose_name="Fecha")
+    # Avance de una actividad del Tubo de Trabajo: el Delegado lo revisa (aprueba o rechaza), pero la actividad sigue
+    # en el Tubo hasta que el Delegado decide cerrarla como realizada. Solo el cierre suma puntaje
+    es_avance = models.BooleanField(default=False, db_default=False, verbose_name="Avance del Tubo de Trabajo")
     estado_revision = models.CharField(max_length=10, choices=estados_evidencia, default='PENDIENTE', verbose_name="Estado de revisión")
     actividad = models.ForeignKey(Actividad, on_delete=models.CASCADE, related_name='evidencias', verbose_name="Actividad")
     reemplaza_a = models.OneToOneField('self', on_delete=models.SET_NULL, null=True, blank=True, related_name='reemplazada_por', verbose_name="Reemplaza a")

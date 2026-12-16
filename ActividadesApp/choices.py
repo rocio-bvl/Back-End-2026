@@ -7,7 +7,7 @@
 estados_actividad = (
     ('PROGRAMADA', 'Programada (compromiso)'),
     ('EN_TUBO', 'En Tubo de Trabajo'),
-    ('EVIDENCIA_INGRESADA', 'Evidencia ingresada'),
+    ('EVIDENCIA_INGRESADA', 'Por validar'),
     ('RECHAZADA', 'Rechazada (volver a agregar la evidencia)'),
     ('VALIDADA', 'Validada (completada)'),
 )

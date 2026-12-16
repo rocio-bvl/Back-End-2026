@@ -14,7 +14,7 @@ from AuditoriaApp.registro import registrar_auditoria
 from IndicadoresApp.calculos import seguimiento_usuario, DatosMedicion
 from IndicadoresApp.choices import TIPO_AJUSTE_FELICITACION
 from IndicadoresApp.forms import MetaForm, PonderacionForm, PeriodoForm, AusenciaForm, FelicitacionForm, ReclamoForm, RespuestaReclamoForm
-from IndicadoresApp.models import (MetaDesempeno, Ponderacion, Periodo, Ausencia, AjusteDesempeno, Felicitacion, Reclamo, periodo_vigente,
+from IndicadoresApp.models import (que_suman_puntaje, MetaDesempeno, Ponderacion, Periodo, Ausencia, AjusteDesempeno, Felicitacion, Reclamo, periodo_vigente,
                                    metas_para)
 from UsuarioApp.funciones import delegacion_seleccionada, acceso_denegado, permiso_requerido
 from UsuarioApp.models import Usuario, Cargo, Catalogo
@@ -54,7 +54,7 @@ def resumen_delegacion_tablero(delegacion, periodo, hoy, filas=None, datos=None)
     # Actividades pendientes = compromisos programados y actividades del Tubo (todavía sin evidencia)
     compromisos = Actividad.objects.filter(estado__in=['PROGRAMADA', 'EN_TUBO'])
     if delegacion is not None:
-        compromisos = compromisos.filter(usuario__delegacion=delegacion)
+        compromisos = compromisos.filter(delegacion=delegacion)
 
     avance = Decimal('0')
     semaforo = 'Sin periodo vigente'
@@ -103,7 +103,7 @@ def comparacion_delegaciones(periodo, hoy):
         fila = resumen_delegacion_tablero(delegacion, periodo, hoy, datos=datos)
         fila['delegacion'] = delegacion
         fila['responsables'] = usuarios_evaluados(delegacion).count()
-        fila['por_validar'] = Actividad.objects.filter(estado='EVIDENCIA_INGRESADA', es_gestion=False, usuario__delegacion=delegacion).count()
+        fila['por_validar'] = Actividad.objects.filter(estado='EVIDENCIA_INGRESADA', es_gestion=False, delegacion=delegacion).count()
         filas.append(fila)
     return filas
 
@@ -125,11 +125,15 @@ def datos_tablero(request):
 
     usuario = request.user
     codigo, delegacion, nombre = delegacion_seleccionada(request)
-    hoy = timezone.localdate()
-    periodo = periodo_vigente(hoy)
+    periodo = periodo_consultado(request)  # RF-008: el vigente o el periodo anterior elegido
+    # Un periodo ya terminado se mide a su último día
+    hoy = periodo.fecha_de_medicion() if periodo else timezone.localdate()
     tipo = tipo_tablero(usuario)
 
     data = {'delegacion_actual': f"Delegación {nombre}", 'periodo': periodo, 'tipo_tablero': tipo}
+    # RF-037: alerta de funcionarios sin registros recientes (motivo, responsable, fecha y enlace a la pantalla)
+    if tipo in ('admin', 'coordinador', 'delegado'):
+        data['alertas_sin_registro'] = alertas_sin_registro(delegacion, periodo)
 
     if tipo == 'admin':
         data.update(resumen_delegacion_tablero(delegacion, periodo, hoy))
@@ -160,7 +164,7 @@ def datos_tablero(request):
         data.update(resumen_delegacion_tablero(delegacion, periodo, hoy))
         por_validar = Actividad.objects.filter(estado='EVIDENCIA_INGRESADA', es_gestion=False)
         if delegacion is not None:
-            por_validar = por_validar.filter(usuario__delegacion=delegacion)
+            por_validar = por_validar.filter(delegacion=delegacion)
         data['por_validar'] = por_validar.count()
         # Los 5 responsables más atrasados de la delegación (para saber a quién apoyar primero)
         atrasados = []
@@ -366,9 +370,9 @@ def atrasos_validacion(request):
     filas = []
     for delegacion in Delegacion.objects.filter(estado='ACTIVO').order_by('nombre_visible'):
         pendientes = Evidencia.objects.filter(estado_revision='PENDIENTE', actividad__es_gestion=False,
-                                              actividad__usuario__delegacion=delegacion)
+                                              actividad__delegacion=delegacion)
         edades = [(hoy - timezone.localtime(e.fecha).date()).days for e in pendientes]
-        validaciones = Validacion.objects.filter(evidencia__actividad__usuario__delegacion=delegacion,
+        validaciones = Validacion.objects.filter(evidencia__actividad__delegacion=delegacion,
                                                  evidencia__actividad__es_gestion=False).select_related('evidencia')
         if periodo is not None:
             validaciones = validaciones.filter(evidencia__actividad__periodo=periodo)
@@ -387,34 +391,39 @@ def atrasos_validacion(request):
         'filas': filas, 'periodo': periodo, 'dias_alerta': DIAS_ALERTA_VALIDACION})
 
 
-def avance_equipo(integrantes, item, periodo):
-    """Actividades que suman a la meta de un equipo, con la misma regla de calcular_avance (RF-014): validadas, del
-    responsable (el encargado si tiene; si no, quien la registró), sin las gestiones del Delegado (que solo quedan
-    registradas) y sin las que el verificador marcó como coordinación que no suma puntaje."""
-    responsable = Q(encargado__in=integrantes) | Q(encargado__isnull=True, usuario__in=integrantes)
-    actividades = Actividad.objects.filter(responsable, item=item, periodo=periodo, estado='VALIDADA', es_gestion=False)
-    actividades = actividades.exclude(evidencias__validacion__decision='APROBAR',
-                                      evidencias__validacion__otorga_puntaje=False)
-    return actividades.distinct().count()
+def avance_equipo(integrantes, item, periodo, delegacion=None, cargo=None):
+    """Actividades que suman a la meta de un equipo, con la misma regla de calcular_avance (RF-014): validadas, sin
+    las gestiones del Delegado y sin las que el verificador marcó como coordinación que no suma puntaje.
+    - Con delegación: las registradas EN esa delegación cuyo responsable (encargado o, si no hay, quien la registró)
+      tiene ese cargo. Si un funcionario se cambió de delegación, lo que registró antes sigue sumando en la antigua y
+      lo nuevo en la nueva.
+    - Sin delegación (toda la municipalidad): las de los integrantes."""
+    if delegacion is not None and cargo is not None:
+        responsable = Q(encargado__cargo=cargo) | Q(encargado__isnull=True, usuario__cargo=cargo)
+        actividades = Actividad.objects.filter(responsable, delegacion=delegacion)
+    else:
+        actividades = Actividad.objects.filter(Q(encargado__in=integrantes) |
+                                               Q(encargado__isnull=True, usuario__in=integrantes))
+    return que_suman_puntaje(actividades.filter(item=item, periodo=periodo)).count()
 
 
-@permiso_requerido('IndicadoresApp.view_metadesempeno', 'Resumen de Delegación')
-def resumen_delegacion(request):
-
-    codigo, delegacion, nombre = delegacion_seleccionada(request)
-    periodo = periodo_vigente()
+def comisiones_delegacion(request, delegacion, periodo):
+    """Cumplimiento del equipo por comisión (cargo e ítem). Lo usan la pantalla Resumen y su exportación (RF-033)."""
     equipo = usuarios_evaluados(delegacion)
-
     comisiones = []
     if periodo is not None:
         # Una fila por cada meta de cada cargo presente en el equipo
         cargos = Cargo.objects.filter(usuarios__in=equipo).distinct()
         for cargo in cargos:
             integrantes = equipo.filter(cargo=cargo)
-            cantidad = integrantes.count()
+            # Metas individuales de los integrantes de este cargo: {(funcionario, ítem): valor objetivo}
+            individuales = dict(((m.usuario_id, m.item_id), m.valor_objetivo) for m in MetaDesempeno.objects.filter(
+                periodo=periodo, cargo=cargo, usuario__in=integrantes))
+            ids_integrantes = list(integrantes.values_list('pk', flat=True))
             for meta in metas_para(cargo.pk, periodo, delegacion.pk if delegacion else None):
-                meta_total = meta.valor_objetivo * cantidad
-                avance = avance_equipo(integrantes, meta.item, periodo)
+                # Meta del equipo: la del cargo por cada integrante, salvo quienes tienen meta individual en ese ítem
+                meta_total = sum(individuales.get((pk, meta.item_id), meta.valor_objetivo) for pk in ids_integrantes)
+                avance = avance_equipo(integrantes, meta.item, periodo, delegacion, cargo)
                 if meta_total > 0:
                     porcentaje = round(Decimal(avance) * 100 / meta_total, 1)
                 else:
@@ -430,9 +439,19 @@ def resumen_delegacion(request):
                     'avance': avance,
                     'porcentaje_cumplimiento': porcentaje,
                     'total_ponderado': round(porcentaje * meta.ponderador / 100, 1),
-                    # Botones Modificar / Eliminar: solo si quien mira puede editar esta meta
-                    'editable': request.user.puede_editar_meta(meta),
+                    # Botones Modificar / Eliminar: solo si quien mira puede editar esta meta (y el periodo está abierto)
+                    'editable': request.user.puede_editar_meta(meta) and not periodo.periodo_cerrado(),
                 })
+    return comisiones
+
+
+@permiso_requerido('IndicadoresApp.view_metadesempeno', 'Resumen de Delegación')
+def resumen_delegacion(request):
+
+    codigo, delegacion, nombre = delegacion_seleccionada(request)
+    periodo = periodo_consultado(request)  # RF-008: también periodos anteriores
+    equipo = usuarios_evaluados(delegacion)
+    comisiones = comisiones_delegacion(request, delegacion, periodo)
 
     # Equipo: cada integrante sabe si quien mira puede modificarlo o eliminarlo (pantallas propias, no Django Admin).
     # El buscador filtra solo la tabla del equipo; las comisiones siguen calculadas con toda la delegación.
@@ -449,6 +468,7 @@ def resumen_delegacion(request):
         'total_equipo': equipo.count(),
         'q': q,
         'periodo': periodo,
+        'periodos': periodos_consultables(),
         'comisiones_cumplidas': sum(1 for c in comisiones if c['porcentaje_cumplimiento'] >= 100),
         'cumplimiento_promedio': round(sum(c['porcentaje_cumplimiento'] for c in comisiones) / len(comisiones), 1)
                                  if comisiones else Decimal('0'),
@@ -461,13 +481,40 @@ def resumen_delegacion(request):
     return render(request, 'indicadores/resumen_delegacion.html', data)
 
 
+MENSAJE_PERIODO_CERRADO = ("El periodo {periodo} está cerrado: sus parámetros no se pueden cambiar, para que sus resultados "
+                           "se mantengan (RF-038). Si es necesario corregirlo, reábralo en la pestaña Periodos.")
+
+
+def periodo_para_configurar(request):
+    """RF-007: periodo al que se aplican las metas y ponderaciones que se guardan (el elegido en Administración o, si
+    no se eligió, el vigente). Así un cambio rige desde el periodo seleccionado y no altera los demás."""
+    elegido = request.POST.get('periodo', '') or request.GET.get('periodo', '')
+    if elegido.isdigit():
+        return Periodo.objects.filter(pk=elegido).first()
+    return periodo_vigente()
+
+
+def periodo_bloqueado(request, periodo):
+    """True (con el mensaje) si el periodo está cerrado y por eso no se puede cambiar su configuración."""
+    if periodo is not None and periodo.periodo_cerrado():
+        messages.error(request, MENSAJE_PERIODO_CERRADO.format(periodo=periodo))
+        return True
+    return False
+
+
 def url_metas(meta=None):
     """Vuelve al panel de administración con la pestaña de metas abierta.
     Con una meta, el selector queda en su delegación (o en GENERAL), para que se vea lo que se acaba de guardar."""
     if meta is None:
-        return reverse('users:administracion') + '#goals'
-    codigo = meta.delegacion.nombre if meta.delegacion else 'GENERAL'
-    return reverse('users:administracion') + f"?pestana=metas&delegacion={codigo}#goals"
+        return reverse('users:administracion') + '?pestana=metas#goals'
+    if meta.usuario_id and meta.usuario.delegacion_id:
+        codigo = meta.usuario.delegacion.nombre  # meta individual: se ve con la delegación del funcionario
+    else:
+        codigo = meta.delegacion.nombre if meta.delegacion else 'GENERAL'
+    # Si la meta es de otro periodo (RF-007), se vuelve a ese periodo; el vigente es el que se muestra por defecto
+    vigente = periodo_vigente()
+    periodo = f"&periodo={meta.periodo_id}" if vigente is None or meta.periodo_id != vigente.pk else ''
+    return reverse('users:administracion') + f"?pestana=metas&delegacion={codigo}{periodo}#goals"
 
 
 def mostrar_errores(request, form):
@@ -503,7 +550,8 @@ def resumen_periodo(periodo):
     return (f"{periodo.nombre}: {periodo.fecha_inicio:%d/%m/%Y} a {periodo.fecha_termino:%d/%m/%Y}, "
             f"{periodo.dias_computables} días, verde {periodo.umbral_verde}%, ámbar {periodo.umbral_ambar}%, "
             f"colectivo {periodo.umbral_colectivo}%, tope {periodo.tope_cumplimiento}%, "
-            f"felicitación {periodo.puntos_felicitacion} pp, {periodo.get_estado_display()}")
+            f"felicitación {periodo.puntos_felicitacion} pp, alerta sin registros {periodo.dias_sin_registro_alerta} días, "
+            f"{periodo.get_estado_display()}")
 
 
 @permiso_requerido('IndicadoresApp.change_periodo', 'Modificar periodo')
@@ -511,6 +559,8 @@ def periodo_editar(request, pk):
     periodo = get_object_or_404(Periodo, pk=pk)
     if not request.user.puede_gestionar_metas():
         return acceso_denegado(request, 'Modificar periodo')
+    if periodo_bloqueado(request, periodo):
+        return redirect(url_periodos())
     antes = resumen_periodo(periodo)
     if request.method == 'POST':
         form = PeriodoForm(request.POST, instance=periodo)
@@ -552,7 +602,10 @@ def guardar_metas(request):
     if not request.user.puede_gestionar_metas():
         return acceso_denegado(request, 'Parametrización de Metas')
 
-    form = MetaForm(request.POST, usuario=request.user, periodo=periodo_vigente())
+    periodo = periodo_para_configurar(request)
+    if periodo_bloqueado(request, periodo):
+        return redirect(url_metas())
+    form = MetaForm(request.POST, usuario=request.user, periodo=periodo)
     if not form.is_valid():
         mostrar_errores(request, form)
         return redirect(url_metas())
@@ -570,7 +623,10 @@ def guardar_ponderacion(request):
         return redirect(url_metas())
     if not request.user.puede_gestionar_metas():
         return acceso_denegado(request, 'Ponderación')
-    form = PonderacionForm(request.POST, periodo=periodo_vigente())
+    periodo = periodo_para_configurar(request)
+    if periodo_bloqueado(request, periodo):
+        return redirect(url_metas())
+    form = PonderacionForm(request.POST, periodo=periodo)
     if not form.is_valid():
         mostrar_errores(request, form)
         return redirect(url_metas())
@@ -589,6 +645,8 @@ def ponderacion_editar(request, pk):
     ponderacion = get_object_or_404(Ponderacion.objects.select_related('cargo', 'item', 'periodo'), pk=pk)
     if not request.user.puede_gestionar_metas():
         return acceso_denegado(request, 'Modificar ponderación')
+    if periodo_bloqueado(request, ponderacion.periodo):
+        return redirect(url_metas())
     if request.method == 'POST':
         datos = {'cargo': ponderacion.cargo_id, 'item': ponderacion.item_id, 'ponderador': request.POST.get('ponderador', '')}
         form = PonderacionForm(datos, periodo=ponderacion.periodo)
@@ -612,6 +670,8 @@ def ponderacion_eliminar(request, pk):
         return acceso_denegado(request, 'Eliminar ponderación')
     if request.method != 'POST':
         return redirect(url_metas())
+    if periodo_bloqueado(request, ponderacion.periodo):
+        return redirect(url_metas())
     if MetaDesempeno.objects.filter(cargo=ponderacion.cargo, item=ponderacion.item, periodo=ponderacion.periodo).exists():
         messages.error(request, f"{ponderacion.item} tiene metas para el cargo {ponderacion.cargo}: elimínelas antes "
                                 "de quitar su ponderación.")
@@ -627,6 +687,8 @@ def meta_editar(request, pk):
     meta = get_object_or_404(MetaDesempeno.objects.select_related('cargo', 'item', 'periodo', 'delegacion'), pk=pk)
     if not request.user.puede_editar_meta(meta):
         return acceso_denegado(request, 'Modificar meta')
+    if periodo_bloqueado(request, meta.periodo):
+        return redirect(url_metas(meta))
 
     if request.method == 'POST':
         form = MetaForm(request.POST, usuario=request.user, periodo=meta.periodo, meta=meta)
@@ -647,6 +709,8 @@ def meta_eliminar(request, pk):
         return acceso_denegado(request, 'Eliminar meta')
     if request.method != 'POST':
         return redirect(url_metas())
+    if periodo_bloqueado(request, meta.periodo):
+        return redirect(url_metas(meta))
     descripcion = f"{meta} = {meta.valor_objetivo}"
     registrar_auditoria(request.user, 'ELIMINACION', 'MetaDesempeno', meta.pk, descripcion, '')
     meta.delete()
@@ -690,7 +754,8 @@ def felicitaciones_reclamos(request):
 
 
 def tiene_metas(funcionario, periodo):
-    return funcionario.cargo_id is not None and metas_para(funcionario.cargo_id, periodo, funcionario.delegacion_id).exists()
+    return (funcionario.cargo_id is not None
+            and metas_para(funcionario.cargo_id, periodo, funcionario.delegacion_id, funcionario.pk).exists())
 
 
 @permiso_requerido('IndicadoresApp.add_felicitacion', 'Registrar Felicitación')
@@ -779,3 +844,202 @@ def reclamo_responder(request, pk):
     registrar_auditoria(request.user, 'MODIFICACION', 'Reclamo', reclamo.pk, 'PENDIENTE', 'RESUELTO')
     messages.success(request, "Reclamo respondido: queda resuelto.")
     return redirect(volver)
+
+
+# ---------------------------------------------------------------------------
+# RF-008 y RF-028: consultar periodos anteriores
+# ---------------------------------------------------------------------------
+def periodos_consultables(hoy=None):
+    """Periodos que ya comenzaron (el vigente y los anteriores), del más reciente al más antiguo."""
+    return Periodo.objects.filter(fecha_inicio__lte=hoy or timezone.localdate()).order_by('-fecha_inicio')
+
+
+def periodo_consultado(request, hoy=None):
+    """El periodo elegido en ?periodo= (uno que ya comenzó) o, si no se eligió, el vigente."""
+    hoy = hoy or timezone.localdate()
+    elegido = request.GET.get('periodo', '')
+    if elegido.isdigit():
+        periodo = periodos_consultables(hoy).filter(pk=elegido).first()
+        if periodo is not None:
+            return periodo
+    return periodo_vigente(hoy)
+
+
+# ---------------------------------------------------------------------------
+# RF-030 y RF-037: actividad reciente de cada funcionario (HU-19)
+# ---------------------------------------------------------------------------
+def puede_ver_seguimiento(usuario):
+    """Pantallas de supervisión: Administrador, Coordinador y Delegado (este último, solo su delegación)."""
+    return usuario.tiene_rol(['Admin', 'Coordinador']) or usuario.es_delegado()
+
+
+def filas_actividad_reciente(delegacion, periodo, hoy=None):
+    """Una fila por funcionario evaluado: fecha de su último registro válido, días sin registrar, cantidad de registros
+    del periodo y promedio diario. Se calcula al consultar, así se actualiza sola al registrar una actividad (criterio
+    de RF-030). Registro válido: actividad que la persona ingresó y que no está rechazada. Queda en alerta quien lleva
+    tantos días sin registrar como el umbral del periodo (RF-037)."""
+    from datetime import datetime, time, timedelta
+    from django.db.models import Count, Max
+    if periodo is None:
+        return []
+    fecha = periodo.fecha_de_medicion(hoy)
+    zona = timezone.get_current_timezone()
+    desde = timezone.make_aware(datetime.combine(periodo.fecha_inicio, time.min), zona)
+    hasta = timezone.make_aware(datetime.combine(fecha + timedelta(days=1), time.min), zona)
+    dias_periodo = periodo.calcular_dias_transcurridos(fecha)
+    equipo = list(usuarios_evaluados(delegacion).select_related('delegacion').order_by('first_name', 'last_name'))
+    validos = Actividad.objects.filter(usuario__in=equipo, fecha__lt=hasta).exclude(estado='RECHAZADA')
+    ultimos = dict(validos.order_by().values('usuario').annotate(ultimo=Max('fecha')).values_list('usuario', 'ultimo'))
+    cantidades = dict(validos.filter(fecha__gte=desde).order_by().values('usuario').annotate(total=Count('id'))
+                      .values_list('usuario', 'total'))
+    filas = []
+    for persona in equipo:
+        ultimo = ultimos.get(persona.pk)
+        ultimo = timezone.localtime(ultimo).date() if ultimo else None
+        # Sin ningún registro: se cuentan los días desde que comenzó el periodo
+        dias_sin = (fecha - ultimo).days if ultimo else (fecha - periodo.fecha_inicio).days + 1
+        cantidad = cantidades.get(persona.pk, 0)
+        filas.append({
+            'id': persona.pk,
+            'responsable': persona.get_full_name() or persona.username,
+            'rut': persona.username,
+            'delegacion': str(persona.delegacion) if persona.delegacion_id else 'Sin delegación',
+            'area': persona.area() or '-',
+            'ultimo_registro': ultimo,
+            'dias_sin_registro': dias_sin,
+            'cantidad': cantidad,
+            'promedio_diario': round(Decimal(cantidad) / dias_periodo, 2) if dias_periodo else Decimal('0'),
+            'alerta': dias_sin >= periodo.dias_sin_registro_alerta,
+        })
+    filas.sort(key=lambda fila: (not fila['alerta'], -fila['dias_sin_registro'], fila['responsable']))
+    return filas
+
+
+def alertas_sin_registro(delegacion, periodo, hoy=None):
+    """RF-037: funcionarios sin registros hace tantos días como el umbral del periodo vigente (para Mi Gestión)."""
+    if periodo is None or periodo.periodo_cerrado() or periodo.fecha_termino < timezone.localdate():
+        return []  # solo el periodo en curso: en uno terminado ya no hay nada que corregir
+    return [fila for fila in filas_actividad_reciente(delegacion, periodo, hoy) if fila['alerta']]
+
+
+def datos_actividad_reciente(request):
+    codigo, delegacion, nombre = delegacion_seleccionada(request)
+    hoy = timezone.localdate()
+    periodo = periodo_consultado(request, hoy)
+    filas = filas_actividad_reciente(delegacion, periodo, hoy)
+    q = request.GET.get('q', '').strip()
+    if q:
+        filas = [fila for fila in filas if q.lower() in fila['responsable'].lower() or q in fila['rut']]
+    return codigo, nombre, periodo, filas, q
+
+
+@permiso_requerido('IndicadoresApp.view_metadesempeno', 'Actividad reciente')
+def actividad_reciente(request):
+    if not puede_ver_seguimiento(request.user):
+        return acceso_denegado(request, 'Actividad reciente')
+    codigo, nombre, periodo, filas, q = datos_actividad_reciente(request)
+    if periodo is None:
+        messages.warning(request, "No hay un periodo vigente para la fecha de hoy.")
+    data = {
+        'filas': filas,
+        'periodo': periodo,
+        'periodos': periodos_consultables(),
+        'delegacion_nombre': nombre,
+        'q': q,
+        'en_alerta': sum(1 for fila in filas if fila['alerta']),
+        'fecha_medicion': periodo.fecha_de_medicion() if periodo else None,
+    }
+    return render(request, 'indicadores/actividad_reciente.html', data)
+
+
+# ---------------------------------------------------------------------------
+# RF-033: informes exportables (CSV para Excel, con filtros, fecha de generación y encabezados legibles)
+# ---------------------------------------------------------------------------
+def respuesta_csv(request, nombre_archivo, informe, periodo, filtros, encabezados, filas):
+    """CSV con el mismo formato del Semáforo: encabezado del informe (periodo, filtros, quién y cuándo), separador ';'
+    y BOM UTF-8 para que Excel en español lo abra con tildes y columnas correctas."""
+    generado = timezone.localtime()
+    respuesta = HttpResponse(content_type='text/csv; charset=utf-8')
+    respuesta['Content-Disposition'] = f'attachment; filename="{nombre_archivo}_{generado:%Y%m%d}.csv"'
+    respuesta.write('﻿')
+    escritor = csv.writer(respuesta, delimiter=';')
+    escritor.writerow(['Informe', informe])
+    escritor.writerow(['Periodo', str(periodo) if periodo else 'Sin periodo vigente'])
+    for etiqueta, valor in filtros:
+        escritor.writerow([etiqueta, valor])
+    escritor.writerow(['Generado por', request.user.get_full_name() or request.user.username])
+    escritor.writerow(['Fecha de generación', f"{generado:%d/%m/%Y %H:%M}"])
+    escritor.writerow([])
+    escritor.writerow(encabezados)
+    for fila in filas:
+        escritor.writerow(fila)
+    registrar_auditoria(request.user, 'CREACION', 'Exportación', informe[:50], '',
+                        ' | '.join(f"{e}: {v}" for e, v in filtros) + f" | {len(filas)} filas")
+    return respuesta
+
+
+@permiso_requerido('IndicadoresApp.view_metadesempeno', 'Exportar actividad reciente')
+def actividad_reciente_exportar(request):
+    if not puede_ver_seguimiento(request.user):
+        return acceso_denegado(request, 'Exportar actividad reciente')
+    codigo, nombre, periodo, filas, q = datos_actividad_reciente(request)
+    return respuesta_csv(
+        request, 'actividad_reciente', 'Actividad reciente por funcionario', periodo,
+        [('Delegación', nombre), ('Búsqueda', q or 'Sin filtro')],
+        ['Responsable', 'RUT', 'Delegación', 'Área', 'Último registro', 'Días sin registrar', 'Registros del periodo',
+         'Promedio diario', 'Alerta'],
+        [[f['responsable'], f['rut'], f['delegacion'], f['area'],
+          f['ultimo_registro'].strftime('%d/%m/%Y') if f['ultimo_registro'] else 'Sin registros',
+          f['dias_sin_registro'], f['cantidad'], numero_cl(f['promedio_diario']), 'Sí' if f['alerta'] else 'No']
+         for f in filas])
+
+
+@permiso_requerido('IndicadoresApp.view_metadesempeno', 'Exportar Resumen de Delegación')
+def resumen_delegacion_exportar(request):
+    codigo, delegacion, nombre = delegacion_seleccionada(request)
+    periodo = periodo_consultado(request)
+    comisiones = comisiones_delegacion(request, delegacion, periodo)
+    return respuesta_csv(
+        request, 'resumen_delegacion', 'Resumen de delegación: cumplimiento por comisión', periodo,
+        [('Delegación', nombre)],
+        ['Cargo', 'Ítem de gestión', 'Ponderación (%)', 'Meta del equipo', 'Avance', 'Cumplimiento (%)',
+         'Total ponderado (%)'],
+        [[c['cargo'], c['nombre'], numero_cl(c['ponderacion']), c['meta'], c['avance'],
+          numero_cl(c['porcentaje_cumplimiento']), numero_cl(c['total_ponderado'])] for c in comisiones])
+
+
+# ---------------------------------------------------------------------------
+# RF-007 y RF-038: historial de los parámetros de medición
+# ---------------------------------------------------------------------------
+ENTIDADES_PARAMETROS = {'Periodo': 'Periodo', 'MetaDesempeno': 'Meta', 'Ponderacion': 'Ponderación'}
+
+
+@permiso_requerido('IndicadoresApp.view_metadesempeno', 'Historial de parámetros')
+def historial_parametros(request):
+    """Cada versión de los parámetros (periodos con sus umbrales, metas y ponderaciones): quién la cambió, cuándo y
+    el valor anterior y el nuevo. Sale de la auditoría, que no se puede modificar."""
+    from AuditoriaApp.models import Auditoria
+    if not request.user.puede_gestionar_metas():
+        return acceso_denegado(request, 'Historial de parámetros')
+    registros = Auditoria.objects.filter(entidad__in=ENTIDADES_PARAMETROS).select_related('usuario').order_by('-fecha')
+    periodo = None
+    elegido = request.GET.get('periodo', '')
+    if elegido.isdigit():
+        periodo = Periodo.objects.filter(pk=elegido).first()
+    if periodo is not None:
+        # Las metas y ponderaciones guardan el nombre completo del periodo en su descripción; el periodo, su nombre
+        registros = registros.filter(Q(valor_anterior__contains=str(periodo)) | Q(valor_nuevo__contains=str(periodo))
+                                     | Q(entidad='Periodo', id_entidad=str(periodo.pk)))
+    tipo = request.GET.get('tipo', '')
+    if tipo in ENTIDADES_PARAMETROS:
+        registros = registros.filter(entidad=tipo)
+    from django.core.paginator import Paginator
+    pagina = Paginator(registros, 50).get_page(request.GET.get('pagina'))
+    for registro in pagina:
+        registro.tipo_parametro = ENTIDADES_PARAMETROS[registro.entidad]
+    parametros = request.GET.copy()
+    parametros.pop('pagina', None)
+    return render(request, 'indicadores/historial_parametros.html', {
+        'pagina': pagina, 'periodos': Periodo.objects.order_by('-fecha_inicio'), 'periodo': periodo, 'tipo': tipo,
+        'tipos': ENTIDADES_PARAMETROS, 'enlace': '?' + parametros.urlencode() + ('&' if parametros else '') + 'pagina=',
+    })

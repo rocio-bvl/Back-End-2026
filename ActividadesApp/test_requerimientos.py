@@ -64,8 +64,8 @@ class ReglasDeIngresoTest(BaseActividades):
         self.assertEqual(Actividad.objects.filter(usuario=self.func).count(), MAX_ACTIVIDADES_DIA)
         self.entrar('11111111-1')
         for _ in range(MAX_ACTIVIDADES_DIA + 1):
-            self.registrar(fecha_realizacion=(self.hoy + timedelta(days=3)).isoformat())
-        self.assertEqual(Actividad.objects.filter(usuario=self.admin).count(), MAX_ACTIVIDADES_DIA + 1)
+            self.registrar(fecha_realizacion=(self.hoy + timedelta(days=3)).isoformat(), encargado=str(self.companero.pk))
+        self.assertEqual(Actividad.objects.filter(usuario=self.companero).count(), MAX_ACTIVIDADES_DIA + 1)
 
     def test_semana_cerrada_no_recibe_actividades_ni_del_admin(self):
         cerrada = inicio_semana_abierta(self.hoy) - timedelta(days=1)
@@ -736,16 +736,84 @@ class TendenciaSemanalTest(BaseActividades):
 
 
 class EncargadoPorDefectoTest(BaseActividades):
-    """El encargado es quien registra, salvo que elija otro en la lista con buscador."""
-    def test_formulario_muestra_a_quien_registra_y_la_opcion_de_elegir_otro(self):
+    """El encargado es quien registra. Solo el Administrador elige otro en la lista con buscador."""
+    def test_funcionario_no_ve_la_opcion_de_elegir_otro_encargado(self):
         self.entrar('55555555-5')
         for url in (reverse('actividades:actividad_crear'), reverse('actividades:actividad_crear_tubo')):
             respuesta = self.client.get(url)
-            self.assertContains(respuesta, 'Seleccionar otro encargado')
-            self.assertContains(respuesta, '(quien registra)')
-            self.assertContains(respuesta, f'data-id="{self.companero.pk}"')
-            self.assertNotContains(respuesta, f'data-id="{self.func.pk}"')
-            self.assertNotContains(respuesta, 'Yo mismo')
+            self.assertNotContains(respuesta, 'id="abrir_encargado"')
+            self.assertNotContains(respuesta, f'data-id="{self.companero.pk}"')
+            self.assertFalse(respuesta.context['form'].fields['encargado'].queryset.exists())
+
+    def test_el_delegado_no_elige_encargado_para_su_gestion(self):
+        self.entrar('33333333-3')
+        for url in (reverse('actividades:actividad_crear'), reverse('actividades:actividad_crear_tubo')):
+            respuesta = self.client.get(url)
+            self.assertNotContains(respuesta, 'id="abrir_encargado"')
+            self.assertFalse(respuesta.context['form'].fields['encargado'].queryset.exists())
+
+    def test_admin_elige_entre_todos_los_funcionarios_al_registrar(self):
+        self.entrar('11111111-1')
+        for url in (reverse('actividades:actividad_crear'), reverse('actividades:actividad_crear_tubo')):
+            respuesta = self.client.get(url)
+            self.assertContains(respuesta, 'Funcionario que realizará la actividad')
+            self.assertContains(respuesta, 'Sin funcionario elegido')
+            for funcionario in (self.func, self.companero, self.otro):  # también los de otra delegación
+                self.assertContains(respuesta, f'data-id="{funcionario.pk}"')
+            self.assertNotContains(respuesta, f'data-id="{self.delegado.pk}"')
+            self.assertNotContains(respuesta, f'data-id="{self.admin.pk}"')
+
+    def test_admin_registra_para_un_funcionario_y_queda_a_nombre_de_el(self):
+        self.entrar('11111111-1')
+        self.registrar(encargado=str(self.companero.pk))
+        actividad = Actividad.objects.get()
+        self.assertEqual((actividad.usuario, actividad.encargado), (self.companero, None))
+        self.assertEqual(actividad.responsable(), self.companero)
+        self.assertTrue(Auditoria.objects.filter(usuario=self.admin, evento='CREACION', entidad='Actividad',
+                                                 valor_nuevo__contains=str(self.companero)).exists())
+        self.entrar('33333333-3')  # el Delegado de esa delegación la ve
+        self.assertEqual(self.client.get(reverse('actividades:actividad_detalle', args=[actividad.pk])).status_code, 200)
+
+    def test_admin_debe_elegir_funcionario(self):
+        self.entrar('11111111-1')
+        respuesta = self.registrar(encargado='')
+        self.assertIn('encargado', respuesta.context['form'].errors)
+        self.assertFalse(Actividad.objects.exists())
+
+    def test_el_territorio_debe_ser_de_la_delegacion_del_funcionario(self):
+        self.entrar('11111111-1')
+        respuesta = self.registrar(encargado=str(self.otro.pk))  # Rural con territorio de Las Compañías
+        self.assertIn('territorio', respuesta.context['form'].errors)
+        self.registrar(encargado=str(self.otro.pk), territorio=self.territorio_rural.pk)
+        self.assertEqual(Actividad.objects.get().usuario, self.otro)
+
+    def test_admin_cambia_el_encargado_al_modificar(self):
+        actividad = self.crear(usuario=self.func)
+        self.entrar('11111111-1')
+        url = reverse('actividades:actividad_editar', args=[actividad.pk])
+        respuesta = self.client.get(url)
+        self.assertContains(respuesta, 'Seleccionar otro encargado')
+        self.assertContains(respuesta, f'data-id="{self.companero.pk}"')
+        self.assertNotContains(respuesta, f'data-id="{self.otro.pk}"')  # otra delegación
+        datos = {'solicitud_problema': 'Reparar luminaria', 'accion': 'Gestión con alumbrado', 'item': '1',
+                 'territorio': self.territorio.pk, 'fecha_realizacion': actividad.fecha_realizacion.isoformat(),
+                 'rut_solicitante': '12312312-3', 'nombre_solicitante': 'Juan Pérez', 'telefono_solicitante': '912345678',
+                 'agregar_solicitante': 'True', 'encargado': str(self.companero.pk)}
+        self.client.post(url, datos)
+        actividad.refresh_from_db()
+        self.assertEqual(actividad.encargado, self.companero)
+
+    def test_la_gestion_del_delegado_no_se_asigna_a_otro(self):
+        gestion = self.crear(usuario=self.delegado)
+        gestion.es_gestion = True
+        gestion.save(update_fields=['es_gestion'])
+        for rut in ('33333333-3', '11111111-1'):
+            self.entrar(rut)
+            self.assertNotContains(self.client.get(reverse('actividades:actividad_detalle', args=[gestion.pk])),
+                                   'Asignar encargado')
+            self.client.post(reverse('actividades:asignar_encargado', args=[gestion.pk]), {'encargado': self.func.pk})
+            gestion.refresh_from_db()
+            self.assertIsNone(gestion.encargado)
 
     def test_sin_elegir_otro_el_encargado_es_quien_registra(self):
         self.entrar('55555555-5')
@@ -754,7 +822,15 @@ class EncargadoPorDefectoTest(BaseActividades):
         self.assertEqual(actividad.usuario, self.func)
         self.assertIsNone(actividad.encargado)
 
-    def test_puede_elegir_a_otro_encargado(self):
+    def test_funcionario_no_puede_asignar_su_actividad_a_otro(self):
+        """Aunque envíe el campo a mano, el formulario lo rechaza y la actividad no se registra."""
         self.entrar('55555555-5')
-        self.registrar(encargado=str(self.companero.pk))
-        self.assertEqual(Actividad.objects.latest('pk').encargado, self.companero)
+        respuesta = self.registrar(encargado=str(self.companero.pk))
+        self.assertIn('encargado', respuesta.context['form'].errors)
+        self.assertFalse(Actividad.objects.exists())
+
+    def test_admin_no_puede_elegir_a_un_delegado(self):
+        self.entrar('11111111-1')
+        respuesta = self.registrar(encargado=str(self.delegado.pk))
+        self.assertIn('encargado', respuesta.context['form'].errors)
+        self.assertFalse(Actividad.objects.exists())

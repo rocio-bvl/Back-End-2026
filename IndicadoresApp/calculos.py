@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from IndicadoresApp.models import IndicadorDesempeno, dias_ausencia
+from IndicadoresApp.models import IndicadorDesempeno, dias_ausencia, que_suman_puntaje
 
 
 def indicadores_usuario(usuario, periodo, fecha, datos=None):
@@ -10,7 +10,7 @@ def indicadores_usuario(usuario, periodo, fecha, datos=None):
         return []
     datos = datos or DatosMedicion(periodo)
     lista = []
-    for meta in datos.metas_de(usuario.cargo_id, usuario.delegacion_id):
+    for meta in datos.metas_de(usuario.cargo_id, usuario.delegacion_id, usuario.pk):
         indicador = datos.indicador(usuario, meta, fecha)
         indicador.calcular()
         lista.append(indicador)
@@ -50,7 +50,8 @@ def seguimiento_usuario(usuario, periodo, fecha, datos=None):
         'items_en_tope': [ind.meta.item.nombre for ind in indicadores if ind.en_tope()],
     }
     # Si la ponderación de su cargo no suma 100% (o falta una meta), el funcionario no se mide: sin color (RN-001)
-    fila['sin_medir'] = (datos or DatosMedicion(periodo)).estado(usuario.cargo_id, usuario.delegacion_id) if usuario.cargo_id else ''
+    fila['sin_medir'] = ((datos or DatosMedicion(periodo)).estado(usuario.cargo_id, usuario.delegacion_id, usuario.pk)
+                         if usuario.cargo_id else '')
     if fila['sin_medir']:
         fila['color'] = ''
     return fila
@@ -95,8 +96,10 @@ class DatosMedicion:
     hacía unas 40 consultas; ahora son unas 6 por pantalla, más una por funcionario con ausencias.
     Aplica las mismas reglas que calcular_avance, metas_aplicables y estado_medicion (models.py)."""
 
-    def __init__(self, periodo, hasta=None):
-        """hasta (fecha): mide como si fuera ese día, contando solo lo realizado hasta entonces (tendencia semanal)."""
+    def __init__(self, periodo, hasta=None, responsables=None):
+        """hasta (fecha): mide como si fuera ese día, contando solo lo realizado hasta entonces (tendencia semanal).
+        responsables (ids): si se indica, solo se cuenta el avance de esas personas. Así la tendencia de un
+        funcionario o de una delegación no recorre las actividades de toda la municipalidad en cada semana."""
         from django.db.models import Count, Q, Sum
         from django.db.models.functions import Coalesce
         from ActividadesApp.models import Actividad
@@ -106,14 +109,22 @@ class DatosMedicion:
         self.ponderaciones = {}
         for p in Ponderacion.objects.filter(periodo=periodo).order_by('item_id'):
             self.ponderaciones.setdefault(p.cargo_id, {})[p.item_id] = p.ponderador
-        # Metas: {(cargo, ítem, delegación o None): meta}, con el ponderador ya puesto (no consulta otra vez)
+        # Metas del cargo: {(cargo, ítem, delegación o None): meta}; metas individuales: {(funcionario, cargo, ítem):
+        # meta}. Todas con el ponderador ya puesto (no consulta otra vez)
         self.metas = {}
+        self.metas_individuales = {}
         for meta in MetaDesempeno.objects.filter(periodo=periodo).select_related('item', 'periodo'):
             meta.__dict__['_ponderador'] = self.ponderaciones.get(meta.cargo_id, {}).get(meta.item_id, Decimal('0'))
-            self.metas[(meta.cargo_id, meta.item_id, meta.delegacion_id)] = meta
+            if meta.usuario_id:
+                self.metas_individuales[(meta.usuario_id, meta.cargo_id, meta.item_id)] = meta
+            else:
+                self.metas[(meta.cargo_id, meta.item_id, meta.delegacion_id)] = meta
         # Avance: la misma regla de calcular_avance, agrupada por responsable (encargado o quien registró) e ítem
-        validas = Actividad.objects.filter(periodo=periodo, estado='VALIDADA', es_gestion=False).exclude(
-            evidencias__validacion__decision='APROBAR', evidencias__validacion__otorga_puntaje=False)
+        validas = que_suman_puntaje(Actividad.objects.filter(periodo=periodo))
+        if responsables is not None:
+            # Mismo criterio de responsable que el avance: el encargado o, si no tiene, quien la registró
+            validas = validas.filter(Q(encargado_id__in=responsables) |
+                                     Q(encargado_id__isnull=True, usuario_id__in=responsables))
         limite = None
         if hasta is not None:
             # Fin del día de corte como fecha y hora local (no se usa __date: en MySQL depende de sus tablas de
@@ -141,23 +152,25 @@ class DatosMedicion:
         self.limite = limite
         self.dias = {}
 
-    def metas_aplicables(self, cargo_id, delegacion_id):
-        """{ítem: meta}: por cada ítem ponderado, la meta de la delegación si existe; si no, la general."""
+    def metas_aplicables(self, cargo_id, delegacion_id, usuario_id=None):
+        """{ítem: meta}: por cada ítem ponderado, la meta individual del funcionario si la tiene; si no, la de la
+        delegación; si no, la general."""
         aplicables = {}
         for item_id in self.ponderaciones.get(cargo_id, {}):
-            meta = self.metas.get((cargo_id, item_id, delegacion_id)) if delegacion_id else None
+            meta = self.metas_individuales.get((usuario_id, cargo_id, item_id)) if usuario_id else None
+            meta = meta or (self.metas.get((cargo_id, item_id, delegacion_id)) if delegacion_id else None)
             meta = meta or self.metas.get((cargo_id, item_id, None))
             if meta is not None:
                 aplicables[item_id] = meta
         return aplicables
 
-    def estado(self, cargo_id, delegacion_id=None):
+    def estado(self, cargo_id, delegacion_id=None, usuario_id=None):
         """'' si el cargo se mide; si no, el motivo (mismos mensajes que estado_medicion)."""
         ponderados = self.ponderaciones.get(cargo_id, {})
         total = sum(ponderados.values(), Decimal('0'))
         if total != 100:
             return f"La ponderación de este cargo suma {total}% y debe sumar 100%: todavía no se mide."
-        aplicables = self.metas_aplicables(cargo_id, delegacion_id)
+        aplicables = self.metas_aplicables(cargo_id, delegacion_id, usuario_id)
         faltan = [item_id for item_id in ponderados if item_id not in aplicables]
         if faltan:
             from UsuarioApp.models import Catalogo
@@ -165,10 +178,10 @@ class DatosMedicion:
             return f"Falta la meta de: {nombres}. Este cargo todavía no se mide."
         return ''
 
-    def metas_de(self, cargo_id, delegacion_id):
-        if self.estado(cargo_id, delegacion_id):
+    def metas_de(self, cargo_id, delegacion_id, usuario_id=None):
+        if self.estado(cargo_id, delegacion_id, usuario_id):
             return []
-        aplicables = self.metas_aplicables(cargo_id, delegacion_id)
+        aplicables = self.metas_aplicables(cargo_id, delegacion_id, usuario_id)
         return [aplicables[item_id] for item_id in sorted(aplicables)]
 
     def indicador(self, usuario, meta, fecha):
@@ -211,9 +224,10 @@ def tendencia_semanal(periodo, hoy, usuarios):
     if periodo is None:
         return []
     usuarios = list(usuarios)
+    ids = [u.pk for u in usuarios]
     puntos = []
     for corte in cortes_semanales(periodo, hoy):
-        datos = DatosMedicion(periodo, hasta=corte)
+        datos = DatosMedicion(periodo, hasta=corte, responsables=ids)
         filas = [seguimiento_usuario(u, periodo, corte, datos) for u in usuarios if u.cargo_id]
         filas = [f for f in filas if not f['sin_medir']]
         if not filas:

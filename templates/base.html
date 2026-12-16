@@ -21,7 +21,6 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/sgr-panel.css' %}?v=2026-12-01">
-    <link rel="stylesheet" href="{% static 'css/styles.css' %}?v=2026-11-07">
     {% if user.puede_usar_chatbot %}
     <!-- Asistente de chat con IA: solo Admin, Coordinador, Delegado y superusuario -->
     <link rel="stylesheet" href="{% static 'css/chatbot.css' %}">
@@ -196,12 +195,13 @@
             {% if request.user.rol == 'Admin' or request.user.rol == 'Coordinador' or request.user.rol == 'Delegado' or request.user.is_superuser %}
             {% with nombre=request.resolver_match.url_name %}
             <li class="nav-item dropdown">
-                <a class="nav-link dropdown-toggle border-0 py-2 px-3 {% if nombre == 'semaforo' or nombre == 'resumen_delegacion' %}active{% else %}text-dark{% endif %}" href="#" role="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false">
+                <a class="nav-link dropdown-toggle border-0 py-2 px-3 {% if nombre == 'semaforo' or nombre == 'resumen_delegacion' or nombre == 'actividad_reciente' %}active{% else %}text-dark{% endif %}" href="#" role="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false">
                     <i class="bi bi-graph-up-arrow me-1 text-danger"></i> Seguimiento
                 </a>
                 <ul class="dropdown-menu shadow-sm">
                     <li><a class="dropdown-item {% if nombre == 'semaforo' %}active{% endif %}" href="{% url 'indicadores:semaforo' %}"><i class="bi bi-stoplights me-2 text-danger"></i>Semáforo</a></li>
                     <li><a class="dropdown-item {% if nombre == 'resumen_delegacion' %}active{% endif %}" href="{% url 'indicadores:resumen_delegacion' %}"><i class="bi bi-pie-chart me-2 text-danger"></i>Resumen</a></li>
+                    <li><a class="dropdown-item {% if nombre == 'actividad_reciente' %}active{% endif %}" href="{% url 'indicadores:actividad_reciente' %}"><i class="bi bi-activity me-2 text-danger"></i>Actividad reciente</a></li>
                 </ul>
             </li>
             {% endwith %}
@@ -333,5 +333,15 @@
 <script src="{% static 'js/chatbot.js' %}"></script>
 {% endif %}
 {% block extra_js %}{% endblock %}
+{% if user.is_authenticated %}
+<script>
+    // Pantallas con sesión: si el navegador las muestra desde su memoria al presionar "Atrás" (back-forward cache), se
+    // vuelven a pedir al servidor. Así, después de cerrar sesión, "Atrás" lleva al inicio de sesión y no muestra datos
+    // (defecto D-11, prueba CP-SEL-019). Con la sesión abierta, la recarga muestra los datos al día
+    window.addEventListener('pageshow', function (evento) {
+        if (evento.persisted) { window.location.reload(); }
+    });
+</script>
+{% endif %}
 </body>
 </html>
