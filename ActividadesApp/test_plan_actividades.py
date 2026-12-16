@@ -40,11 +40,12 @@ class PlanActividadesTest(BasePlan):
         self.assertIn('solicitud_problema', self.errores(respuesta))
         self.assertEqual(Actividad.objects.count(), 0)
 
-    def test_cp_act_003_accion_vacia_o_muy_larga(self):
+    def test_cp_act_003_la_accion_ya_no_se_pide(self):
+        """La acción concreta se pide en la Atención Social, no al registrar una actividad: sin ella se registra igual."""
         self.entrar('55555555-5')
-        self.assertIn('accion', self.errores(self.registrar(accion='')))
-        self.assertIn('accion', self.errores(self.registrar(accion='x' * 256)))
-        self.assertEqual(Actividad.objects.count(), 0)
+        self.registrar(accion='')
+        self.assertEqual(Actividad.objects.count(), 1)
+        self.assertNotContains(self.client.get(reverse('actividades:actividad_crear')), 'name="accion"')
 
     def test_cp_act_004_item_inexistente(self):
         self.entrar('55555555-5')

@@ -40,10 +40,9 @@ destacado. Cada tarjeta abre el detalle de la actividad (?desde=hitos para volve
                     <!-- Qué se comprometió -->
                     <div class="flex-grow-1 min-w-0">
                         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                            <span class="fw-bold text-dark">{{ a.accion }}</span>
+                            <span class="fw-bold text-dark text-truncate">{{ a.solicitud_problema }}</span>
                             <span class="text-muted small">{{ a.folio }}</span>
                         </div>
-                        <div class="text-muted small text-truncate">{{ a.solicitud_problema }}</div>
                         <div class="d-flex flex-wrap gap-2 mt-2 small">
                             <span class="badge hito-etiqueta">{{ a.item.nombre }}</span>
                             {% if a.territorio %}<span class="text-muted"><i class="bi bi-geo-alt me-1"></i>{{ a.territorio }}</span>{% endif %}

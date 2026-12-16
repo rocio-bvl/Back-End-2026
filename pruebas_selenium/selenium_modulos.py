@@ -39,15 +39,15 @@ class ActividadesAvanzadoTest(PruebaSelenium):
         actividad = self.base.crear(dias=3)
         self.entrar_y_esperar('11111111-1')
         self.ir(reverse('actividades:actividad_editar', args=[actividad.pk]))
-        self.esperar(EC.presence_of_element_located((By.ID, 'id_accion')))
-        self.escribir('id_accion', 'Coordinación con empresa de alumbrado')
+        self.esperar(EC.presence_of_element_located((By.ID, 'id_solicitud_problema')))
+        self.escribir('id_solicitud_problema', 'Coordinación con empresa de alumbrado')
         self.valor('id_rut_solicitante', self.solicitante.rut)
         self.valor('id_nombre_solicitante', self.solicitante.nombre)
         self.valor('id_telefono_solicitante', self.solicitante.telefono)
         self.clic_boton('Guardar cambios')
         self.esperar_texto('Actividad actualizada correctamente')
         actividad.refresh_from_db()
-        self.assertEqual(actividad.accion, 'Coordinación con empresa de alumbrado')
+        self.assertEqual(actividad.solicitud_problema, 'Coordinación con empresa de alumbrado')
 
     @caso('CP-SEL-024', 'Administrador elimina una actividad pendiente (con confirmación)', 'Funcional')
     def test_cp_sel_024_admin_elimina(self):

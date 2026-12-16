@@ -425,7 +425,6 @@ def registrar_actividad(request, tubo):
                 titular, encargado = datos['encargado'], None
             actividad = Actividad.objects.create(
                 solicitud_problema=datos['solicitud_problema'].strip(),
-                accion=datos['accion'].strip(),
                 territorio=datos['territorio'],
                 depende_externos=tubo,
                 fecha_realizacion=datos['fecha_realizacion'],
@@ -522,7 +521,6 @@ def actividad_editar(request, pk):
             antes = str(actividad)
 
             actividad.solicitud_problema = datos['solicitud_problema'].strip()
-            actividad.accion = datos['accion'].strip()
             actividad.item = datos['item']
             actividad.territorio = datos['territorio']
             actividad.fecha_realizacion = datos['fecha_realizacion']
@@ -557,7 +555,6 @@ def actividad_editar(request, pk):
             tubo=actividad.depende_externos,
             initial={
                 'solicitud_problema': actividad.solicitud_problema,
-                'accion': actividad.accion,
                 'item': actividad.item,
                 'territorio': actividad.territorio,
                 'fecha_realizacion': actividad.fecha_realizacion,

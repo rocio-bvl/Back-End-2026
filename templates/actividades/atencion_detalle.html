@@ -46,7 +46,7 @@ y Delegado pueden vincular una actividad ya registrada.
                     {% for actividad in actividades %}
                     <div class="d-flex flex-wrap align-items-center gap-2 border-bottom p-3">
                         <div class="flex-grow-1">
-                            <a href="{% url 'actividades:actividad_detalle' actividad.pk %}" class="fw-bold">{{ actividad.folio }}</a> · {{ actividad.accion }}
+                            <a href="{% url 'actividades:actividad_detalle' actividad.pk %}" class="fw-bold">{{ actividad.folio }}</a> · {{ actividad.solicitud_problema|truncatechars:70 }}
                             <small class="d-block text-muted">{{ actividad.solicitud_problema|truncatechars:120 }}</small>
                             <small class="text-muted">{{ actividad.usuario.get_full_name|default:actividad.usuario.username }}{% if actividad.encargado %} · Encargado: {{ actividad.encargado.get_full_name }}{% endif %}{% if actividad.fecha_realizacion %} · {{ actividad.fecha_realizacion|date:"d/m/Y" }}{% endif %}</small>
                         </div>
@@ -76,7 +76,7 @@ y Delegado pueden vincular una actividad ya registrada.
                         {% csrf_token %}
                         <input type="hidden" name="actividad" value="{{ actividad.pk }}">
                         <div class="flex-grow-1 small">
-                            <span class="fw-bold">{{ actividad.folio }}</span> · {{ actividad.accion }}
+                            <span class="fw-bold">{{ actividad.folio }}</span> · {{ actividad.solicitud_problema|truncatechars:70 }}
                             <span class="d-block text-muted">{{ actividad.usuario.get_full_name|default:actividad.usuario.username }} · {{ actividad.fecha|date:"d/m/Y" }}</span>
                         </div>
                         <button type="submit" class="btn btn-sm btn-muni-v2 text-nowrap">Vincular</button>
