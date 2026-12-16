@@ -48,7 +48,7 @@ class FuncionalesTest(PruebaSelenium):
         self.entrar_y_esperar('55555555-5')
         self.ir(reverse('actividades:actividad_crear'))
         self.completar_actividad('Reunión con junta de vecinos', fecha=self.base.hoy + timedelta(days=3))
-        self.clic_boton('Registrar Actividad')
+        self.clic_boton('Programar actividad')
         self.esperar_texto('programada para el')
         self.assertEqual(Actividad.objects.get().estado, 'PROGRAMADA')
 
@@ -137,7 +137,7 @@ class FuncionalesTest(PruebaSelenium):
         self.completar_actividad('Operativo de limpieza', fecha=self.base.hoy + timedelta(days=2))
         self.clic('#abrir_encargado')
         self.clic(f'#panel_encargado [data-id="{self.base.func.pk}"]')
-        self.clic_boton('Registrar Actividad')
+        self.clic_boton('Programar actividad')
         self.esperar_texto('programada para el')
         actividad = Actividad.objects.get()
         self.assertEqual((actividad.usuario, actividad.delegacion), (self.base.func, self.datos['delegacion']))
@@ -179,6 +179,29 @@ class FuncionalesTest(PruebaSelenium):
         self.entrar_y_esperar('11111111-1')
         self.ir(reverse('indicadores:semaforo'))
         self.esperar_texto(self.base.func.get_full_name())
+
+    @caso('CP-SEL-058', 'Tubo de Trabajo: el funcionario sube un avance y el Delegado lo aprueba y cierra la actividad', 'Funcional')
+    def test_cp_sel_058_tubo_avance_y_cierre(self):
+        actividad = self.base.crear(estado='EN_TUBO')
+        self.entrar_y_esperar('55555555-5')
+        self.ir(reverse('actividades:actividad_detalle', args=[actividad.pk]))
+        self.navegador.find_element(By.ID, 'id_imagen').send_keys(self.foto())
+        self.clic_boton('Agregar avance')
+        self.esperar_texto('sigue en el Tubo')
+        avance = actividad.avances().get()
+        self.entrar_y_esperar('33333333-3')
+        self.ir(reverse('actividades:verificacion') + f'?evidencia_id={avance.pk}')
+        self.esperar_texto('Avance del Tubo de Trabajo')
+        self.clic('button[name="decision"][value="APROBAR"]')
+        self.esperar_texto('aprobado')
+        actividad.refresh_from_db()
+        self.assertEqual(actividad.estado, 'EN_TUBO')  # aprobar un avance no la cierra
+        self.ir(reverse('actividades:actividad_detalle', args=[actividad.pk]))
+        self.clic('#cierre_si')
+        self.clic_boton('Cerrar como realizada')
+        self.esperar_texto('cerrada como realizada')
+        actividad.refresh_from_db()
+        self.assertEqual((actividad.estado, actividad.estado_tubo), ('VALIDADA', 'REALIZADO'))
 
 
 class SeguridadTest(PruebaSelenium):

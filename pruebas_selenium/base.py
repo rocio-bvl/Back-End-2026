@@ -20,6 +20,7 @@ from pathlib import Path
 
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.test import override_settings
+from django.utils import timezone
 from selenium import webdriver
 from selenium.common.exceptions import StaleElementReferenceException, WebDriverException
 from selenium.webdriver.common.by import By
@@ -220,6 +221,10 @@ class PruebaSelenium(StaticLiveServerTestCase):
         self.elegir('id_item', self.datos['item'].nombre)
         Select(self.navegador.find_element(By.ID, 'id_territorio')).select_by_value(str((territorio or self.base.territorio).pk))
         if fecha is not None:
+            # Fecha futura: se elige "Programar para una fecha" (como lo haría el usuario) antes de fijar la fecha
+            programar = self.navegador.find_elements(By.CSS_SELECTOR, 'label[for="modo_programar"]')
+            if programar and fecha > timezone.localdate():
+                self.clic('label[for="modo_programar"]')
             self.valor('id_fecha_realizacion', fecha.isoformat())
         self.valor('id_rut_solicitante', self.solicitante.rut)
         self.valor('id_nombre_solicitante', self.solicitante.nombre)

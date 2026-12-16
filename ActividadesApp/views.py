@@ -373,13 +373,15 @@ def fecha_de_texto(texto):
         return None
 
 
-def guardar_evidencia(actividad, usuario, comentario, imagen, documento=None):
+def guardar_evidencia(actividad, usuario, comentario, imagen, documento=None, es_avance=False):
     """Crea la evidencia (nueva versión si ya había uno) y deja la actividad en revisión. documento: PDF opcional
-    que acompaña a la fotografía (RF-012)."""
-    anterior = actividad.evidencia_vigente()
+    que acompaña a la fotografía (RF-012). es_avance: avance de una actividad del Tubo, que no la saca del Tubo."""
+    from django.db.models import Max
+    anterior = None if es_avance else actividad.evidencia_vigente()
+    version = (actividad.evidencias.aggregate(mayor=Max('version'))['mayor'] or 0) + 1
     evidencia = Evidencia.objects.create(
         actividad=actividad, comentario=comentario, imagen=imagen or '', documento=documento or '',
-        version=(anterior.version + 1) if anterior else 1, reemplaza_a=anterior)
+        version=version, reemplaza_a=anterior, es_avance=es_avance)
     registrar_auditoria(usuario, 'CREACION', 'Evidencia', evidencia.pk, '', evidencia)
     return evidencia
 
@@ -632,6 +634,7 @@ def actividad_detalle(request, pk):
             'comentario': evidencia.comentario,
             'imagen': evidencia.imagen,
             'documento': evidencia.documento,
+            'es_avance': evidencia.es_avance,
             'estado': evidencia.get_estado_revision_display(),
             'estado_codigo': evidencia.estado_revision,
             'observacion': validacion.observacion if validacion else '',
@@ -644,6 +647,9 @@ def actividad_detalle(request, pk):
         'evidencias': evidencias,
         'comentarios': actividad.comentarios.select_related('usuario'),
         'puede_registrar_evidencia': actividad.puede_registrar_evidencia(usuario),
+        'puede_cerrar_tubo': puede_cerrar_tubo(usuario, actividad),
+        'avances_pendientes': actividad.avances().filter(estado_revision='PENDIENTE').count(),
+        'avances_total': actividad.avances().count(),
         'puede_comentar': puede_comentar(usuario, actividad),
         'puede_programar': puede_programar(usuario, actividad),
         'estados_tubo_elegibles': [(c, t) for c, t in estados_tubo if c in ESTADOS_TUBO_ELEGIBLES],
@@ -685,6 +691,9 @@ def registrar_evidencia(request, pk):
         mostrar_errores(request, form)
         return redirect('actividades:actividad_detalle', pk=actividad.pk)
 
+    if actividad.estado == 'EN_TUBO':
+        return registrar_avance(request, actividad, form.cleaned_data)
+
     estado_anterior = actividad.estado
     guardar_evidencia(actividad, request.user, form.cleaned_data['comentario'], form.cleaned_data['imagen'],
                       form.cleaned_data['documento'])
@@ -702,6 +711,79 @@ def registrar_evidencia(request, pk):
     else:
         messages.success(request, f"Evidencia de {actividad.folio()} agregada: espera la validación del Delegado.")
     return redirect('actividades:actividad_detalle', pk=actividad.pk)
+
+
+def registrar_avance(request, actividad, datos):
+    """Tubo de Trabajo: cada evidencia es un avance. El Delegado lo revisa, pero la actividad sigue en el Tubo hasta
+    que él decida cerrarla como realizada (cerrar_tubo). Así se pueden subir varias evidencias hasta su cumplimiento."""
+    if not datos['imagen'] and not datos['documento']:
+        messages.error(request, "Para agregar un avance, adjunte una fotografía o un documento.")
+        return redirect('actividades:actividad_detalle', pk=actividad.pk)
+    evidencia = guardar_evidencia(actividad, request.user, datos['comentario'], datos['imagen'], datos['documento'],
+                                  es_avance=True)
+    if actividad.estado_tubo in ('INGRESADO', 'PENDIENTE'):
+        anterior = actividad.estado_tubo
+        actividad.estado_tubo = 'EN_PROCESO'
+        actividad.save(update_fields=['estado_tubo'])
+        registrar_auditoria(request.user, 'MODIFICACION', 'Actividad', actividad.pk, f"Tubo: {anterior}", "Tubo: EN_PROCESO")
+    messages.success(request, f"Avance {evidencia.codigo()} agregado a {actividad.folio()}: el Delegado lo revisará. "
+                              "La actividad sigue en el Tubo hasta que el Delegado la cierre como realizada.")
+    return redirect('actividades:actividad_detalle', pk=actividad.pk)
+
+
+def puede_cerrar_tubo(usuario, actividad):
+    """Cierra una actividad del Tubo como realizada quien valida (Delegado de su delegación o Administrador), nunca
+    su propio responsable, y solo si el periodo vigente está abierto."""
+    if actividad.estado != 'EN_TUBO' or actividad.es_gestion:
+        return False
+    if not usuario.puede_verificar() or actividad.es_responsable(usuario):
+        return False
+    return usuario.es_administrador() or misma_delegacion(usuario, actividad)
+
+
+@permiso_requerido('ActividadesApp.validar_evidencia', 'Cerrar actividad del Tubo')
+def cerrar_tubo(request, pk):
+    """El Delegado decide, según los avances, las actualizaciones y los comentarios, que la actividad del Tubo se
+    realizó. Queda validada y, si él lo indica, suma puntaje una sola vez (RF-020)."""
+    actividad = actividad_para_modificar(request, pk)
+    destino = redirect('actividades:actividad_detalle', pk=actividad.pk)
+    if request.method != 'POST':
+        return destino
+    if not puede_cerrar_tubo(request.user, actividad):
+        messages.error(request, "No puede cerrar esta actividad del Tubo de Trabajo.")
+        return destino
+    pendientes = actividad.avances().filter(estado_revision='PENDIENTE').count()
+    if pendientes:
+        messages.error(request, f"Hay {pendientes} avance{'s' if pendientes > 1 else ''} sin revisar: revíselos en "
+                                "Verificación antes de cerrar la actividad.")
+        return destino
+    puntaje = request.POST.get('otorga_puntaje', '')
+    if puntaje not in ['SI', 'NO']:
+        messages.error(request, "Indique si la actividad suma puntaje (Sí o No).")
+        return destino
+    periodo = periodo_vigente()
+    if periodo is None or periodo.periodo_cerrado():
+        messages.error(request, "No hay un periodo vigente abierto: no se puede cerrar la actividad.")
+        return destino
+    observacion = (request.POST.get('observacion') or '').strip()[:1000]
+    otorga = puntaje == 'SI'
+    cierre = guardar_evidencia(actividad, request.user, f"Cierre del Tubo de Trabajo{': ' + observacion if observacion else ''}",
+                               None)
+    cierre.estado_revision = 'APROBADA'
+    cierre.save(update_fields=['estado_revision'])
+    Validacion.objects.create(evidencia=cierre, decision='APROBAR', observacion=observacion, verificador=request.user,
+                              otorga_puntaje=otorga)
+    anterior = f"{actividad.estado} / Tubo: {actividad.estado_tubo}"
+    actividad.estado_tubo = 'REALIZADO'
+    actividad.periodo = periodo  # cuenta en el periodo en que se cumple
+    actividad.fecha_realizacion = timezone.localdate()
+    actividad.save(update_fields=['estado_tubo', 'periodo', 'fecha_realizacion'])
+    actividad.sincronizar_estado()
+    registrar_auditoria(request.user, 'MODIFICACION', 'Actividad', actividad.pk, anterior,
+                        f"{actividad.estado} / Tubo: REALIZADO (suma puntaje: {'Sí' if otorga else 'No'})")
+    messages.success(request, f"{actividad.folio()} cerrada como realizada: queda completada y "
+                              f"{'suma' if otorga else 'no suma'} puntaje.")
+    return destino
 
 
 @permiso_requerido('ActividadesApp.view_actividad', 'Asignar Fecha')
@@ -817,7 +899,7 @@ ESTADOS_FILTRO_TUBO = [
     ('SIN_FECHA', 'Sin fecha de realización'),
     ('CON_FECHA', 'Con fecha de realización'),
     ('VENCIDOS', 'Con fecha vencida'),
-    ('CON_EVIDENCIA', 'Evidencia ingresada'),
+    ('CON_EVIDENCIA', 'Por validar'),
     ('COMPLETADAS', 'Completadas (validadas)'),
     ('TODOS', 'Todas'),
 ]
@@ -1469,6 +1551,7 @@ def verificacion(request):
             'encargado': evidencia.actividad.encargado,
             'imagen': evidencia.imagen,
             'documento': evidencia.documento,
+            'es_avance': evidencia.es_avance,
             'solicitante': evidencia.actividad.solicitante,
             'dias_sin_validar': (hoy - timezone.localtime(evidencia.fecha).date()).days,
         }
@@ -1524,6 +1607,19 @@ def validar_evidencia(request, pk):
     if decision == 'RECHAZAR' and not observacion:
         messages.error(request, "Para rechazar la evidencia debe escribir una observación que explique el motivo.")
         return redirect(reverse('actividades:verificacion') + f"?evidencia_id={evidencia.pk}")
+    if evidencia.es_avance:
+        # Avance del Tubo: se aprueba o rechaza, pero la actividad sigue en el Tubo hasta su cierre
+        Validacion.objects.create(evidencia=evidencia, decision=decision, observacion=observacion,
+                                  verificador=request.user, otorga_puntaje=False)
+        anterior = evidencia.estado_revision
+        evidencia.estado_revision = 'APROBADA' if decision == 'APROBAR' else 'RECHAZADA'
+        evidencia.save(update_fields=['estado_revision'])
+        registrar_auditoria(request.user, 'MODIFICACION', 'Evidencia', evidencia.pk, anterior,
+                            f"{evidencia.estado_revision} (avance del Tubo)")
+        messages.success(request, f"Avance {evidencia.codigo()} de {evidencia.actividad.folio()} "
+                                  f"{'aprobado' if decision == 'APROBAR' else 'rechazado'}. La actividad sigue en el "
+                                  "Tubo hasta que la cierre como realizada desde su detalle.")
+        return redirect('actividades:verificacion')
     # Al validar, el Delegado decide si la actividad suma puntaje: la acción realizada sí, la coordinación previa no
     puntaje = request.POST.get('otorga_puntaje', '')
     if decision == 'APROBAR' and puntaje not in ['SI', 'NO']:

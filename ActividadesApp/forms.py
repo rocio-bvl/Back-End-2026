@@ -197,6 +197,12 @@ class SolicitanteMixin:
         return self.solicitante
 
 
+MODOS_REGISTRO = (
+    ('REALIZADA', 'Actividad realizada'),
+    ('PROGRAMAR', 'Programar para una fecha'),
+)
+
+
 class ActividadForm(SolicitanteMixin, forms.Form):
     """Registrar una actividad. La fecha de ingreso se guarda sola; la fecha de realización la elige quien registra:
     - hoy o antes: queda realizada y pasa a validación. La foto es opcional; su descripción, solo si hay foto;
@@ -212,6 +218,9 @@ class ActividadForm(SolicitanteMixin, forms.Form):
                                         empty_label="Seleccione un territorio...")
     fecha_realizacion = forms.DateField(required=False, label="Fecha de realización",
                                         widget=forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'))
+    # Qué se registra: una actividad ya realizada (pasa a validación) o una que se programa para una fecha futura.
+    # Si no se envía (formularios antiguos o edición), se deduce de la fecha
+    modo = forms.ChoiceField(required=False, choices=MODOS_REGISTRO, label="¿Qué desea registrar?")
     comentario = forms.CharField(required=False, label="Descripción de la fotografía",
                                 widget=forms.Textarea(attrs={'rows': 2}))
     imagen = forms.ImageField(required=False, label="Fotografía")
@@ -334,19 +343,28 @@ class ActividadForm(SolicitanteMixin, forms.Form):
             datos['documento'] = None
             return datos
 
+        modo = datos.get('modo') or ('PROGRAMAR' if fecha is not None and fecha > hoy else 'REALIZADA')
+        datos['modo'] = modo
         if fecha is None:
             if 'fecha_realizacion' not in self.errors:
-                self.add_error('fecha_realizacion', "Indique la fecha de realización.")
+                self.add_error('fecha_realizacion', "Indique la fecha en que se realizará." if modo == 'PROGRAMAR'
+                               else "Indique la fecha en que la realizó.")
             return datos
-        if fecha <= hoy:
-            # Realizada: la foto es opcional y la descripción solo acompaña a la foto
-            if (datos.get('comentario') or '').strip() and not datos.get('imagen'):
-                self.add_error('imagen', "Para agregar una descripción, suba la fotografía.")
-        else:
-            # Es un compromiso: la evidencia se agrega cuando se realice
+        if modo == 'PROGRAMAR':
+            # Compromiso: se fija la fecha en que se realizará y la evidencia se agrega cuando se realice
+            if fecha <= hoy and (self.actividad is None or fecha != self.actividad.fecha_realizacion):
+                self.add_error('fecha_realizacion', "Para programar la actividad, elija una fecha posterior a hoy.")
             datos['comentario'] = ''
             datos['imagen'] = None
             datos['documento'] = None
+            return datos
+        # Realizada: pasa a validación con o sin evidencia (la evidencia es opcional y la descripción de la
+        # actividad basta); la descripción de la foto solo acompaña a la foto
+        if fecha > hoy:
+            self.add_error('fecha_realizacion', "Una actividad realizada no puede tener una fecha futura. Para una "
+                                                "fecha futura, elija Programar para una fecha.")
+        if (datos.get('comentario') or '').strip() and not datos.get('imagen'):
+            self.add_error('imagen', "Para agregar una descripción, suba la fotografía.")
         return datos
 
     def estado_inicial(self):
@@ -354,7 +372,7 @@ class ActividadForm(SolicitanteMixin, forms.Form):
         datos = self.cleaned_data
         if self.tubo:
             return 'EN_TUBO'
-        if datos['fecha_realizacion'] > timezone.localdate():
+        if datos.get('modo') == 'PROGRAMAR':
             return 'PROGRAMADA'
         return 'EVIDENCIA_INGRESADA'
 

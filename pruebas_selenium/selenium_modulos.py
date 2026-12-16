@@ -422,7 +422,7 @@ class CuentaYAuditoriaTest(PruebaSelenium):
         self.entrar_y_esperar('55555555-5')
         self.ir(reverse('actividades:actividad_crear'))
         self.completar_actividad('Poda solicitada por vecinos', fecha=self.base.hoy + timedelta(days=2))
-        self.clic_boton('Registrar Actividad')
+        self.clic_boton('Programar actividad')
         self.esperar_texto('programada para el')
         self.entrar_y_esperar('11111111-1')
         self.ir(reverse('auditoria:logs'))

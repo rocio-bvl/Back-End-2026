@@ -472,6 +472,6 @@ def que_suman_puntaje(actividades):
     actividad rechazada una vez (el rechazo guarda otorga_puntaje=False) y aprobada después nunca sumaba."""
     from django.db.models import Exists, OuterRef
     from ActividadesApp.models import Validacion
-    sin_puntaje = Validacion.objects.filter(evidencia__actividad=OuterRef('pk'), decision='APROBAR',
-                                            otorga_puntaje=False)
+    sin_puntaje = Validacion.objects.filter(evidencia__actividad=OuterRef('pk'), evidencia__es_avance=False,
+                                            decision='APROBAR', otorga_puntaje=False)
     return actividades.filter(estado='VALIDADA', es_gestion=False).exclude(Exists(sin_puntaje))

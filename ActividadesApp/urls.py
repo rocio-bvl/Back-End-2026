@@ -13,6 +13,7 @@ urlpatterns = [
     path('<int:pk>/fecha/', vactividades.asignar_fecha, name="asignar_fecha"),
     path('<int:pk>/encargado/', vactividades.asignar_encargado, name="asignar_encargado"),
     path('<int:pk>/puntaje/', vactividades.cambiar_puntaje, name="cambiar_puntaje"),
+    path('<int:pk>/cerrar-tubo/', vactividades.cerrar_tubo, name="cerrar_tubo"),
     path('<int:pk>/comentar/', vactividades.comentar_actividad, name="comentar_actividad"),
     path('hitos/', vactividades.hitos, name="hitos"),
     path('<int:pk>/estado-tubo/', vactividades.cambiar_estado_tubo, name="cambiar_estado_tubo"),
