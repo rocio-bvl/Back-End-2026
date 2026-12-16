@@ -38,7 +38,7 @@ from ChatbotApp.views import (
     _clave_cache, _digest_historial, _historial_para_guardrail, _recortar_historial,
     contexto_para_el_proveedor,
 )
-from UsuarioApp.tests import CLAVE
+from UsuarioApp.tests import entrar_cliente, CLAVE
 
 # Configuración de prueba: proveedor simulado, sin red y con los límites de la remediación.
 REMEDIACION = dict(
@@ -107,7 +107,7 @@ class HistorialNoConfiableTest(BaseChatbotTest):
     def setUp(self):
         super().setUp()
         cache.clear()
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
 
     def tearDown(self):
         cache.clear()
@@ -352,7 +352,7 @@ class ContextoDelimitadoMissTest(BaseChatbotTest):
     def setUp(self):
         super().setUp()
         cache.clear()
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
 
     def tearDown(self):
         cache.clear()
@@ -762,7 +762,7 @@ class GuardrailHistorialAsistenteTest(BaseChatbotTest):
     def setUp(self):
         super().setUp()
         cache.clear()
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
 
     def tearDown(self):
         cache.clear()
@@ -839,7 +839,7 @@ class GuardrailCrossTurnVistaTest(BaseChatbotTest):
     def setUp(self):
         super().setUp()
         cache.clear()
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
 
     def tearDown(self):
         cache.clear()
@@ -1717,7 +1717,7 @@ class PresupuestoPromptTest(BaseChatbotTest):
     def setUp(self):
         super().setUp()
         cache.clear()
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
 
     def tearDown(self):
         cache.clear()
@@ -1953,7 +1953,7 @@ class CacheConHistorialTest(BaseChatbotTest):
     def setUp(self):
         super().setUp()
         cache.clear()
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
 
     def tearDown(self):
         cache.clear()
@@ -2101,7 +2101,7 @@ class CacheConHistorialTest(BaseChatbotTest):
                    return_value=(self.CONTEXTO, [], [])):
             with patch('ChatbotApp.views.responder', return_value=DETALLE) as proveedor:
                 primera = enviar(self.client, self.PREGUNTA)
-                self.client.login(username='22222222-2', password=CLAVE)
+                entrar_cliente(self.client, '22222222-2')
                 segunda = enviar(self.client, self.PREGUNTA)
 
         self.assertEqual(primera.status_code, 200)
@@ -2124,7 +2124,7 @@ class CacheConHistorialTest(BaseChatbotTest):
         respuesta_a, _ = self._enviar_con_contexto(self.client, self.DETALLE_A)
         self.assertEqual(respuesta_a.status_code, 200)
 
-        self.client.login(username='33333333-3', password=CLAVE)
+        entrar_cliente(self.client, '33333333-3')
         respuesta_b, _ = self._enviar_con_contexto(self.client, self.DETALLE_B)
         self.assertEqual(respuesta_b.status_code, 200)
         self.assertEqual(respuesta_b.json()['respuesta'], self.DETALLE_B['texto'])
@@ -2133,7 +2133,7 @@ class CacheConHistorialTest(BaseChatbotTest):
         eventos_b = EventoChatbot.objects.filter(usuario=self.delegado).count()
 
         # A pulsa "Nueva": solo borra su propio historial.
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         self.assertEqual(self.client.post(reverse('chatbot:limpiar')).status_code, 200)
 
         self.assertEqual(MensajeChat.objects.filter(usuario=self.admin).count(), 0)
@@ -2144,7 +2144,7 @@ class CacheConHistorialTest(BaseChatbotTest):
         self.assertEqual(cacheado_b['respuesta'], self.DETALLE_B['texto'])
 
         # B repite en el mismo estado de conversación: sirve su caché, no la respuesta de A.
-        self.client.login(username='33333333-3', password=CLAVE)
+        entrar_cliente(self.client, '33333333-3')
         with patch('ChatbotApp.views.contexto_para_el_proveedor', return_value=historial_b):
             with patch('ChatbotApp.views.construir_contexto',
                        return_value=(self.CONTEXTO, [], [])):
@@ -2303,7 +2303,7 @@ class RetencionChatbotTest(BaseChatbotTest):
         for numero in range(199):
             MensajeChat.objects.create(
                 usuario=self.admin, emisor='USUARIO', contenido=f'previo-{numero:03d}')
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         with patch('ChatbotApp.views.construir_contexto', return_value=('', [], [])):
             with patch('ChatbotApp.views.responder', return_value=DETALLE):
                 respuesta = enviar(self.client, '¿Cuántas actividades hay pendientes?')

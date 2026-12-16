@@ -13,7 +13,7 @@ from ChatbotApp import cliente_ia
 from ChatbotApp.cliente_ia import ErrorProveedorIA, MENSAJE_ERROR, PROMPT_SISTEMA
 from ChatbotApp.models import MensajeChat
 from UsuarioApp.models import Usuario
-from UsuarioApp.tests import crear_datos_base, crear_usuario, CLAVE
+from UsuarioApp.tests import entrar_cliente, crear_datos_base, crear_usuario, CLAVE
 
 # El endpoint solo funciona con el chatbot activo: en las pruebas se simula la clave configurada.
 # El modelo local se deja vacío para que las pruebas no dependan del `.env` real ni de Ollama.
@@ -72,7 +72,7 @@ class PlanChatbotPermisosTest(BaseChatbotTest):
     """CP-CHAT-001 a CP-CHAT-008: widget y permisos por rol."""
 
     def test_cp_chat_001_funcionario_post_mensaje_403_y_auditoria(self):
-        self.client.login(username='55555555-5', password=CLAVE)
+        entrar_cliente(self.client, '55555555-5')
         respuesta = enviar(self.client, '¿Cómo registro una actividad?')
         self.assertEqual(respuesta.status_code, 403)
         self.assertEqual(respuesta.json()['error'], 'No tienes permisos para usar el asistente.')
@@ -81,7 +81,7 @@ class PlanChatbotPermisosTest(BaseChatbotTest):
         self.assertEqual(registro.id_entidad, reverse('chatbot:mensaje')[:50])
 
     def test_cp_chat_002_funcionario_historial_y_limpiar_403(self):
-        self.client.login(username='55555555-5', password=CLAVE)
+        entrar_cliente(self.client, '55555555-5')
         self.assertEqual(self.client.get(reverse('chatbot:historial')).status_code, 403)
         self.assertEqual(self.client.post(reverse('chatbot:limpiar')).status_code, 403)
         self.assertEqual(Auditoria.objects.filter(evento='ACCESO_DENEGADO', entidad='Chatbot').count(), 2)
@@ -96,14 +96,14 @@ class PlanChatbotPermisosTest(BaseChatbotTest):
 
     def test_cp_chat_004_roles_habilitados_consultan_historial(self):
         for rut in ['11111111-1', '22222222-2', '33333333-3', '99999999-9']:
-            self.client.login(username=rut, password=CLAVE)
+            entrar_cliente(self.client, rut)
             respuesta = self.client.get(reverse('chatbot:historial'))
             self.assertEqual(respuesta.status_code, 200, rut)
             self.assertEqual(respuesta.json(), {'mensajes': []})
 
     def test_cp_chat_005_roles_habilitados_envian_mensaje(self):
         for rut in ['11111111-1', '22222222-2', '33333333-3', '99999999-9']:
-            self.client.login(username=rut, password=CLAVE)
+            entrar_cliente(self.client, rut)
             MensajeChat.objects.all().delete()
             with patch('ChatbotApp.views.responder', return_value='Respuesta simulada'):
                 respuesta = enviar(self.client, 'Hola asistente')
@@ -111,14 +111,14 @@ class PlanChatbotPermisosTest(BaseChatbotTest):
             self.assertEqual(respuesta.json()['respuesta'], 'Respuesta simulada')
 
     def test_cp_chat_006_widget_visible_para_admin(self):
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         respuesta = self.client.get(reverse('actividades:mi_gestion'))
         self.assertContains(respuesta, 'id="chatbotWidget"')
         self.assertContains(respuesta, 'js/chatbot.js')
         self.assertContains(respuesta, 'css/chatbot.css')
 
     def test_cp_chat_007_widget_oculto_para_funcionario(self):
-        self.client.login(username='55555555-5', password=CLAVE)
+        entrar_cliente(self.client, '55555555-5')
         respuesta = self.client.get(reverse('actividades:mi_gestion'))
         self.assertNotContains(respuesta, 'id="chatbotWidget"')
         self.assertNotContains(respuesta, 'js/chatbot.js')
@@ -137,7 +137,7 @@ class PlanChatbotMensajeTest(BaseChatbotTest):
 
     def setUp(self):
         super().setUp()
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
 
     def test_cp_chat_009_mensaje_exitoso(self):
         with patch('ChatbotApp.views.responder', return_value='Registra la actividad en Mi Gestión.') as simulado:
@@ -242,7 +242,7 @@ class PlanChatbotHistorialTest(BaseChatbotTest):
         MensajeChat.objects.create(usuario=self.admin, emisor='ASISTENTE', contenido='segunda')
         MensajeChat.objects.create(usuario=self.admin, emisor='USUARIO', contenido='tercera')
         MensajeChat.objects.create(usuario=self.delegado, emisor='USUARIO', contenido='de otro usuario')
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         respuesta = self.client.get(reverse('chatbot:historial'))
         self.assertEqual(respuesta.status_code, 200)
         mensajes = respuesta.json()['mensajes']
@@ -253,14 +253,14 @@ class PlanChatbotHistorialTest(BaseChatbotTest):
     def test_cp_chat_020_historial_solo_del_usuario_autenticado(self):
         MensajeChat.objects.create(usuario=self.admin, emisor='USUARIO', contenido='del admin')
         MensajeChat.objects.create(usuario=self.delegado, emisor='USUARIO', contenido='del delegado')
-        self.client.login(username='33333333-3', password=CLAVE)
+        entrar_cliente(self.client, '33333333-3')
         mensajes = self.client.get(reverse('chatbot:historial')).json()['mensajes']
         self.assertEqual([m['contenido'] for m in mensajes], ['del delegado'])
 
     def test_cp_chat_021_limpiar_borra_solo_los_del_usuario(self):
         MensajeChat.objects.create(usuario=self.admin, emisor='USUARIO', contenido='del admin')
         MensajeChat.objects.create(usuario=self.delegado, emisor='USUARIO', contenido='del delegado')
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         respuesta = self.client.post(reverse('chatbot:limpiar'))
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(respuesta.json(), {'ok': True})
@@ -270,7 +270,7 @@ class PlanChatbotHistorialTest(BaseChatbotTest):
     def test_cp_chat_022_historial_acotado_a_los_ultimos_50(self):
         for numero in range(60):
             MensajeChat.objects.create(usuario=self.admin, emisor='USUARIO', contenido=f"mensaje {numero}")
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         mensajes = self.client.get(reverse('chatbot:historial')).json()['mensajes']
         self.assertEqual(len(mensajes), 50)
         self.assertEqual(mensajes[0]['contenido'], 'mensaje 10')

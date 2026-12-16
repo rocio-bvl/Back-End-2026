@@ -1,0 +1,21 @@
+{% extends 'users/base_acceso.html' %}
+
+{% block title %}Acceso bloqueado{% endblock %}
+{% block encabezado %}Acceso bloqueado{% endblock %}
+
+{% block contenido %}
+{% widthratio cooloff_timedelta.total_seconds 60 1 as minutos_espera %}
+<div class="alert alert-warning text-center py-3 mb-3">
+    <i class="bi bi-shield-lock-fill fs-2 d-block mb-2"></i>
+    <strong>Demasiados intentos fallidos.</strong>
+    <p class="small mb-0 mt-2">
+        El acceso desde este equipo quedó bloqueado temporalmente tras {{ failure_limit }} intentos fallidos.
+        Vuelva a intentar en {{ minutos_espera }} minutos.
+    </p>
+</div>
+<div class="text-center">
+    <a href="{% url 'users:login' %}" class="btn btn-muni w-100 py-2 fw-bold">
+        <i class="bi bi-box-arrow-in-right me-1"></i> Volver a iniciar sesión
+    </a>
+</div>
+{% endblock %}

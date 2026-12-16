@@ -105,7 +105,7 @@
     </style>
 </head>
 <body>
-{# Con errores, bloqueo o mensajes (por ejemplo, al cerrar sesión) se muestra directo el formulario #}
+{# Con errores o mensajes (por ejemplo, al cerrar sesión) se muestra directo el formulario #}
 <div class="escena" id="escena" data-vista="{% if request.method == 'POST' or request.GET.acceder or messages %}ingreso{% else %}bienvenida{% endif %}">
     <div class="pista">
 
@@ -137,12 +137,6 @@
                     {% csrf_token %}
                     {% if form.errors %}
                     <div class="alert alert-danger py-2 small mb-3">Rut o contraseña incorrectos. Por favor reintente.</div>
-                    {% endif %}
-                    {% if bloqueo %}
-                    {# Límite de intentos: el mensaje no dice si el RUT existe #}
-                    <div class="alert alert-warning py-2 small mb-3">
-                        Demasiados intentos fallidos desde este equipo. Espere {{ bloqueo }} minuto{{ bloqueo|pluralize }} antes de volver a intentar.
-                    </div>
                     {% endif %}
                     {% for mensaje in messages %}
                     <div class="alert alert-{{ mensaje.tags }} py-2 small mb-3">{{ mensaje }}</div>

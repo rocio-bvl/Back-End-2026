@@ -6,7 +6,7 @@ from django.urls import reverse
 
 from AuditoriaApp.models import Auditoria
 from IndicadoresApp.models import Periodo
-from UsuarioApp.tests import crear_datos_base, crear_usuario, CLAVE
+from UsuarioApp.tests import entrar_cliente, crear_datos_base, crear_usuario, CLAVE
 
 NUEVO = {'nombre': 'T1 - 2030', 'fecha_inicio': '2030-01-01', 'fecha_termino': '2030-03-31', 'dias_computables': '',
          'umbral_verde': '100', 'umbral_ambar': '60', 'umbral_colectivo': '80', 'tope_cumplimiento': '120',
@@ -21,7 +21,7 @@ class PeriodosTest(TestCase):
         crear_usuario('33333333-3', 'Delegado', self.datos['delegacion'])
 
     def entrar(self, rut):
-        self.client.login(username=rut, password=CLAVE)
+        entrar_cliente(self.client, rut)
 
     def crear(self, **cambios):
         return self.client.post(reverse('indicadores:periodo_crear'), dict(NUEVO, **cambios))

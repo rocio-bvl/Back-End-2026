@@ -1,3 +1,4 @@
+from datetime import timedelta
 from pathlib import Path
 import os
 from dotenv import load_dotenv
@@ -33,6 +34,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'axes',  # bloqueo de intentos fallidos de login (SGR y /admin/; ver configuración más abajo)
     'UsuarioApp',
     'IndicadoresApp',
     'ActividadesApp',
@@ -51,6 +53,7 @@ MIDDLEWARE = [
     'UsuarioApp.middleware.SinCachePrivadaMiddleware',  # pantallas con sesión: el navegador no muestra versiones viejas
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'axes.middleware.AxesMiddleware',  # debe ir al final: convierte el bloqueo de axes en una respuesta 429
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -108,13 +111,35 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # Usuario personalizado: la tabla "usuario" reemplaza a auth_user
 AUTH_USER_MODEL = 'UsuarioApp.Usuario'
 
+# AxesStandaloneBackend solo revisa el bloqueo; el ingreso real lo sigue haciendo ModelBackend
+AUTHENTICATION_BACKENDS = [
+    'axes.backends.AxesStandaloneBackend',
+    'django.contrib.auth.backends.ModelBackend',
+]
+
 # Si alguien entra sin sesión, se le envía al login
 LOGIN_URL = 'users:login'
 
-# Inicio de sesión (OWASP A07). Ver UsuarioApp/seguridad.py
-LOGIN_MAX_INTENTOS = 5          # fallos de un mismo RUT desde una misma IP bloquean ese RUT solo desde esa IP...
-LOGIN_MAX_INTENTOS_IP = 20      # ...y estos fallos desde una IP (con cualquier RUT) bloquean esa IP...
-LOGIN_MINUTOS_BLOQUEO = 15      # ...durante estos minutos. Nadie puede bloquear la cuenta de otro desde su equipo
+# Inicio de sesión (OWASP A07). Límite de intentos: lo aplica django-axes para todo el proyecto
+# (login del SGR y Django Admin). Ver UsuarioApp/seguridad.py para el segundo factor.
+LOGIN_MAX_INTENTOS = 5          # fallos desde una misma IP bloquean esa IP para cualquier usuario...
+LOGIN_MINUTOS_BLOQUEO = 15      # ...durante estos minutos. El bloqueo no depende del RUT ingresado
+
+# ----- django-axes: único bloqueo por intentos fallidos (login del SGR y /admin/) -----
+# Axes intercepta authenticate() en todos los backends: el login propio (UsuarioApp/views.py) y el de
+# Django Admin. No hay un segundo mecanismo de bloqueo en la aplicación.
+AXES_FAILURE_LIMIT = LOGIN_MAX_INTENTOS                    # 5 fallos
+AXES_COOLOFF_TIME = timedelta(minutes=LOGIN_MINUTOS_BLOQUEO)  # 15 minutos de bloqueo
+AXES_USE_ATTEMPT_EXPIRATION = True    # los intentos viejos dejan de contar al vencer el cooloff
+AXES_RESET_ON_SUCCESS = True          # un ingreso correcto borra los fallos acumulados
+# Bloquea únicamente la IP de origen: el RUT ingresado no forma parte de la clave de bloqueo
+AXES_LOCKOUT_PARAMETERS = ["ip_address"]
+# Misma IP que usa la auditoría: respeta X-Forwarded-For solo con AUDITORIA_CONFIAR_PROXY=True
+AXES_CLIENT_IP_CALLABLE = 'AuditoriaApp.origen.ip_de'
+AXES_ENABLE_ADMIN = True              # permite revisar/desbloquear intentos desde Django Admin
+# Pantalla propia (en español) que axes muestra con estado 429 mientras dura el bloqueo
+AXES_LOCKOUT_TEMPLATE = 'users/login_bloqueado.html'
+
 # Segundo factor (código por correo). Apagado por defecto: mientras los correos de los usuarios sean de ejemplo,
 # nadie recibiría el código. Se enciende con MFA_ACTIVO=True en el .env cuando los correos sean reales.
 MFA_ACTIVO = os.getenv('MFA_ACTIVO', 'False') == 'True'

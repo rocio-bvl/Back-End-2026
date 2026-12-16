@@ -7,7 +7,7 @@ from django.utils import timezone
 from IndicadoresApp.calculos import indicadores_usuario, seguimiento_usuario, ranking_cargo
 from IndicadoresApp.models import MetaDesempeno, Ponderacion, estado_medicion
 from UsuarioApp.models import Catalogo
-from UsuarioApp.tests import crear_datos_base, crear_usuario, CLAVE
+from UsuarioApp.tests import entrar_cliente, crear_datos_base, crear_usuario, CLAVE
 
 
 class PonderacionTest(TestCase):
@@ -21,7 +21,7 @@ class PonderacionTest(TestCase):
         self.hoy = timezone.localdate()
 
     def entrar(self, rut):
-        self.client.login(username=rut, password=CLAVE)
+        entrar_cliente(self.client, rut)
 
     def dejar_incompleta(self):
         Ponderacion.objects.filter(item=self.datos['item']).update(ponderador=70)
@@ -97,7 +97,7 @@ class ModificarPonderacionYResumenTest(TestCase):
 
     def test_modificar_ponderacion(self):
         ponderacion = Ponderacion.objects.get()
-        self.client.login(username='22222222-2', password=CLAVE)
+        entrar_cliente(self.client, '22222222-2')
         url = reverse('indicadores:ponderacion_editar', args=[ponderacion.pk])
         self.assertContains(self.client.get(url), 'Modificar ponderación')
         self.client.post(url, {'ponderador': '150'})  # más de 100: no se guarda
@@ -110,7 +110,7 @@ class ModificarPonderacionYResumenTest(TestCase):
 
     def test_delegado_no_modifica_ponderacion(self):
         ponderacion = Ponderacion.objects.get()
-        self.client.login(username='33333333-3', password=CLAVE)
+        entrar_cliente(self.client, '33333333-3')
         self.client.post(reverse('indicadores:ponderacion_editar', args=[ponderacion.pk]), {'ponderador': '80'})
         ponderacion.refresh_from_db()
         self.assertEqual(ponderacion.ponderador, 100)

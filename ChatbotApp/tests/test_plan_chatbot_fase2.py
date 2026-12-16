@@ -23,7 +23,7 @@ from ChatbotApp.tests.test_plan_chatbot import (
     BaseChatbotTest, CHATBOT_DE_PRUEBA, RespuestaFalsa, enviar,
 )
 from UsuarioApp.models import Catalogo, Delegacion
-from UsuarioApp.tests import CLAVE, crear_datos_base, crear_usuario
+from UsuarioApp.tests import entrar_cliente, CLAVE, crear_datos_base, crear_usuario
 
 # Configuración de prueba con límites altos: cada prueba decide el escenario que necesita.
 FASE2 = dict(
@@ -225,7 +225,7 @@ class CachePorUsuarioTest(BaseChatbotTest):
     def setUp(self):
         super().setUp()
         cache.clear()
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
 
     def tearDown(self):
         cache.clear()
@@ -257,7 +257,7 @@ class CachePorUsuarioTest(BaseChatbotTest):
     def test_cp_chat_030_otro_usuario_no_comparte_la_cache(self):
         with patch('ChatbotApp.views.responder', return_value=DETALLE) as simulado:
             enviar(self.client, '¿Cuántas actividades hay?')
-            self.client.login(username='22222222-2', password=CLAVE)
+            entrar_cliente(self.client, '22222222-2')
             respuesta = enviar(self.client, '¿Cuántas actividades hay?')
 
         self.assertEqual(respuesta.status_code, 200)
@@ -289,7 +289,7 @@ class RateLimitTest(BaseChatbotTest):
     def setUp(self):
         super().setUp()
         cache.clear()
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
 
     def tearDown(self):
         cache.clear()
@@ -315,7 +315,7 @@ class InyeccionTest(BaseChatbotTest):
     def setUp(self):
         super().setUp()
         cache.clear()
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
 
     def tearDown(self):
         cache.clear()
@@ -353,7 +353,7 @@ class SaneoSalidaTest(BaseChatbotTest):
     def setUp(self):
         super().setUp()
         cache.clear()
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
 
     def tearDown(self):
         cache.clear()
@@ -390,7 +390,7 @@ class EventoCompletoTest(BaseChatbotTest):
         super().setUp()
         cache.clear()
         call_command('cargar_conocimiento_chatbot', stdout=StringIO())
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
 
     def tearDown(self):
         cache.clear()

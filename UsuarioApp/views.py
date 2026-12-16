@@ -15,7 +15,7 @@ from UsuarioApp.forms import UsuarioCrearForm, UsuarioEditarForm, PerfilForm, De
 from UsuarioApp.funciones import limpiar_rut, acceso_denegado, opciones_delegacion, permiso_requerido, delegacion_seleccionada
 from UsuarioApp.models import Usuario, Rol, UsuarioRol, Cargo, Delegacion, Catalogo
 from UsuarioApp import seguridad
-from UsuarioApp.seguridad import minutos_bloqueo_restantes, registrar_bloqueo, registrar_fallo, enviar_codigo
+from UsuarioApp.seguridad import registrar_fallo, enviar_codigo
 
 from django.contrib.auth.decorators import login_required
 
@@ -30,19 +30,14 @@ def iniciar_sesion(request):
     if request.user.is_authenticated:
         return redirect('actividades:mi_gestion')
 
-    bloqueo = 0
     if request.method == 'POST':
         datos = request.POST.copy()
         datos['username'] = limpiar_rut(datos.get('username', ''))  # acepta 12.345.678-9
         rut = datos['username']
-        usuario = Usuario.objects.filter(username=rut).first()
         form = AuthenticationForm(request, data=datos)
-        # Límite de intentos (OWASP A07), por IP: con el RUT bloqueado desde esta IP (o la IP bloqueada) ni siquiera
-        # se revisa la contraseña. Desde otro equipo, el dueño de la cuenta sigue entrando
-        bloqueo = minutos_bloqueo_restantes(request, rut, usuario) if rut else 0
-        if bloqueo:
-            registrar_bloqueo(request, rut)
-        elif form.is_valid():
+        # El bloqueo por intentos fallidos lo aplica django-axes al llamar a authenticate(): si esta IP
+        # superó AXES_FAILURE_LIMIT, AxesMiddleware responde 429 con users/login_bloqueado.html.
+        if form.is_valid():
             usuario = form.get_user()
             if not settings.MFA_ACTIVO:
                 login(request, usuario)
@@ -53,12 +48,12 @@ def iniciar_sesion(request):
             messages.error(request, "No se pudo enviar el código de verificación a su correo. "
                                     "Intente de nuevo en unos minutos o avise al Administrador.")
         elif rut:
+            # Solo queda el rastro en la auditoría; el bloqueo no se decide aquí
             registrar_fallo(request, rut, 'Contraseña incorrecta o RUT no registrado')
-            bloqueo = minutos_bloqueo_restantes(request, rut, usuario)
     else:
         form = AuthenticationForm(request)
 
-    return render(request, 'users/login.html', {'form': form, 'bloqueo': bloqueo})
+    return render(request, 'users/login.html', {'form': form})
 
 
 def verificar_codigo(request):

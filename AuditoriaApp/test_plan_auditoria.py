@@ -8,7 +8,7 @@ from ActividadesApp.models import Actividad, Evidencia
 from ActividadesApp.tests import foto
 from AuditoriaApp.models import Auditoria
 from AuditoriaApp.registro import registrar_auditoria
-from UsuarioApp.tests import crear_datos_base, crear_usuario, CLAVE
+from UsuarioApp.tests import entrar_cliente, crear_datos_base, crear_usuario, CLAVE
 
 
 @override_settings(MEDIA_ROOT='/tmp/sgr_test_media')
@@ -19,7 +19,7 @@ class PlanAuditoriaTest(TestCase):
         self.delegado = crear_usuario('33333333-3', 'Delegado', self.datos['delegacion'])
 
     def registrar_actividad(self):
-        self.client.login(username='55555555-5', password=CLAVE)
+        entrar_cliente(self.client, '55555555-5')
         return self.client.post(reverse('actividades:actividad_crear'), {
             'solicitud_problema': 'Vecinos piden poda', 'accion': 'Inspección', 'item': '1',
             'rut_solicitante': '12312312-3', 'nombre_solicitante': 'Juan Pérez', 'telefono_solicitante': '912345678', 'agregar_solicitante': 'True', 'territorio': self.datos['territorio'].pk,
@@ -36,7 +36,7 @@ class PlanAuditoriaTest(TestCase):
     def test_cp_aud_002_registro_de_modificacion(self):
         self.registrar_actividad()
         evidencia = Evidencia.objects.get()
-        self.client.login(username='33333333-3', password=CLAVE)
+        entrar_cliente(self.client, '33333333-3')
         self.client.post(reverse('actividades:validar_evidencia', args=[evidencia.pk]), {'decision': 'APROBAR', 'otorga_puntaje': 'SI'})
         cambio = Auditoria.objects.get(evento='MODIFICACION', entidad='Evidencia')
         self.assertEqual((cambio.usuario, cambio.valor_anterior, cambio.valor_nuevo), (self.delegado, 'PENDIENTE', 'APROBADA (suma puntaje: Sí)'))
