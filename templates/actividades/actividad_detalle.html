@@ -63,7 +63,7 @@
                     <h6 class="text-muted fw-bold mb-1">Actividad / solicitud / problema:</h6>
                     <p class="bg-light p-3 rounded text-dark border">{{ actividad.solicitud_problema }}</p>
                     <div class="row g-3">
-                        <div class="col-md-6"><small class="text-muted d-block">Acción:</small><span class="fw-bold">{{ actividad.accion }}</span></div>
+                        {% if actividad.accion %}<div class="col-md-6"><small class="text-muted d-block">Acción:</small><span class="fw-bold">{{ actividad.accion }}</span></div>{% endif %}
                         <div class="col-md-6"><small class="text-muted d-block">Ítem:</small><span>{{ actividad.item.nombre }}</span></div>
                         <div class="col-md-6"><small class="text-muted d-block">Registrada por:</small><span class="fw-bold">{{ actividad.usuario.get_full_name|default:actividad.usuario.username }}</span> <small class="text-muted">· ingresada el {{ actividad.fecha|date:"d/m/Y H:i" }}</small></div>
                         <div class="col-md-6"><small class="text-muted d-block">Encargado:</small><span class="fw-bold">{{ actividad.encargado.get_full_name|default:"Sin encargado asignado" }}</span></div>

@@ -217,7 +217,6 @@ class PruebaSelenium(StaticLiveServerTestCase):
     def completar_actividad(self, descripcion='Vecinos piden poda', fecha=None, territorio=None):
         """Llena el formulario de Registrar actividad o Agregar al Tubo (sin enviarlo)."""
         self.escribir('id_solicitud_problema', descripcion)
-        self.escribir('id_accion', 'Inspección en terreno')
         self.elegir('id_item', self.datos['item'].nombre)
         Select(self.navegador.find_element(By.ID, 'id_territorio')).select_by_value(str((territorio or self.base.territorio).pk))
         if fecha is not None:

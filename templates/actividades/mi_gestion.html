@@ -382,7 +382,7 @@
                             {% endif %}
                         </div>
                         <div class="flex-grow-1">
-                            <a href="{% url 'actividades:actividad_detalle' act.id %}" class="fw-bold">{{ act.folio }}</a> · {{ act.accion }}
+                            <a href="{% url 'actividades:actividad_detalle' act.id %}" class="fw-bold">{{ act.folio }}</a>
                             <small class="d-block text-muted">{{ act.solicitud_problema|truncatechars:110 }}</small>
                             <small class="text-muted">{{ act.territorio }}{% if act.encargado %} · Encargado: {{ act.encargado.get_full_name }}{% endif %}</small>
                         </div>

@@ -211,8 +211,21 @@ body { background-color: #f8f9fa; }
     .ranking-cargo td { display: table-cell; border-bottom: 1px solid #eceef1; }
 }
 
-/* Barra de pestañas: cada pestaña en una sola línea; los menús (Seguimiento, Administración) con el color municipal */
-#sgrTabs .nav-link { white-space: nowrap; }
+/* Barra de pestañas: cada pestaña en una sola línea; los menús (Seguimiento, Administración) con el color municipal.
+   La letra y el espacio entre pestañas se achican con el ancho de la ventana (clamp), así las 9 pestañas del
+   Administrador caben sin que la página se desborde hacia la derecha. Si aun así no caben (pantallas angostas), la
+   barra se desplaza sola de lado, sin ensanchar la página */
+#sgrTabs { font-size: clamp(.64rem, .3rem + .52vw, .82rem); }
+#sgrTabs .nav-link {
+    white-space: nowrap;
+    padding-left: clamp(.3rem, -.15rem + .75vw, 1rem) !important;
+    padding-right: clamp(.3rem, -.15rem + .75vw, 1rem) !important;
+}
+#sgrTabs .nav-link i { margin-right: .25rem !important; }
+/* Solo en ventanas angostas (bajo 1100 px) se ocultan los íconos de las pestañas, para que quepa el texto */
+@media (max-width: 1099.98px) { #sgrTabs > .nav-item > .nav-link > i.bi { display: none; } }
+.sgr-barra-pestanas { overflow-x: auto; scrollbar-width: none; }
+.sgr-barra-pestanas::-webkit-scrollbar { display: none; }
 #sgrTabs .dropdown-menu { font-size: .9rem; text-transform: none; }
 #sgrTabs .dropdown-item.active,
 #sgrTabs .dropdown-item:active { background-color: #AD0000; color: #ffffff; }

@@ -31,8 +31,7 @@ Parámetros: filas (lista de fila_actividad), vacio (texto si no hay filas), con
                     {% endif %}
                 </td>
                 <td>
-                    <span class="fw-semibold">{{ act.accion }}</span>
-                    <small class="d-block text-muted">{{ act.solicitud_problema|truncatechars:80 }}</small>
+                    <span class="fw-semibold d-block">{{ act.solicitud_problema|truncatechars:80 }}</span>
                     <small class="text-muted">{{ act.item }}{% if act.tiene_foto %} · <i class="bi bi-image" title="Con fotografía"></i>{% endif %}</small>
                     {% if act.solicitud %}
                     <div class="mt-1"><span class="badge bg-muni-v2"><i class="bi bi-link-45deg"></i> Solicitud social {{ act.solicitud.codigo }}</span>
