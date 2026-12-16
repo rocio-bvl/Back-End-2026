@@ -26,12 +26,6 @@
                             </div>
 
                             <div class="col-md-6">
-                                <label class="form-label fw-semibold" for="{{ form.accion.id_for_label }}">{{ form.accion.label }}</label>
-                                <input type="text" name="accion" id="{{ form.accion.id_for_label }}" value="{{ form.accion.value|default:'' }}" maxlength="255" class="form-control {% if form.accion.errors %}is-invalid{% endif %}">
-                                {% for error in form.accion.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}
-                            </div>
-
-                            <div class="col-md-6">
                                 <label class="form-label fw-semibold" for="{{ form.item.id_for_label }}">{{ form.item.label }}</label>
                                 <select name="item" id="{{ form.item.id_for_label }}" class="form-select {% if form.item.errors %}is-invalid{% endif %}">
                                     <option value="">Seleccione...</option>

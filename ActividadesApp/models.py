@@ -39,7 +39,9 @@ class Actividad(models.Model):
     # Fecha y hora de ingreso: se guarda sola. Solo el Administrador puede corregirla
     fecha = models.DateTimeField(default=timezone.now, verbose_name="Fecha de ingreso")
     solicitud_problema = models.TextField(verbose_name="Actividad / solicitud / problema")
-    accion = models.CharField(max_length=255, verbose_name="Acción")
+    # Ya no se pide al registrar una actividad (la acción concreta se pide en la Atención Social). Se conserva para
+    # las actividades antiguas que la tienen
+    accion = models.CharField(max_length=255, blank=True, default="", db_default="", verbose_name="Acción (registros anteriores)")
     territorio = models.ForeignKey(Territorio, on_delete=models.PROTECT, null=True, blank=True, related_name='actividades', verbose_name="Territorio / sector")
     depende_externos = models.BooleanField(default=False, verbose_name="¿Depende de factores externos? (Tubo de Trabajo)")
     # Fecha de realización: la elige quien registra. En el Tubo puede quedar vacía y agregarse después
@@ -67,7 +69,7 @@ class Actividad(models.Model):
                                     related_name='actividades', verbose_name="Persona atendida")
 
     def __str__(self):
-        return f"{self.folio()} - {self.accion}"
+        return f"{self.folio()} - {self.solicitud_problema[:60]}"
 
     # ----- atributos derivados (/) del diagrama -----
     def save(self, *args, **kwargs):

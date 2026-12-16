@@ -215,15 +215,15 @@ body { background-color: #f8f9fa; }
    La letra y el espacio entre pestañas se achican con el ancho de la ventana (clamp), así las 9 pestañas del
    Administrador caben sin que la página se desborde hacia la derecha. Si aun así no caben (pantallas angostas), la
    barra se desplaza sola de lado, sin ensanchar la página */
-#sgrTabs { font-size: clamp(.66rem, .38rem + .5vw, .82rem); }
+#sgrTabs { font-size: clamp(.64rem, .3rem + .52vw, .82rem); }
 #sgrTabs .nav-link {
     white-space: nowrap;
-    padding-left: clamp(.4rem, .05rem + .75vw, 1rem) !important;
-    padding-right: clamp(.4rem, .05rem + .75vw, 1rem) !important;
+    padding-left: clamp(.3rem, -.15rem + .75vw, 1rem) !important;
+    padding-right: clamp(.3rem, -.15rem + .75vw, 1rem) !important;
 }
-#sgrTabs .nav-link i { margin-right: .2rem !important; }
-/* Bajo 1400 px los íconos de las pestañas se ocultan: el texto basta y así caben todas */
-@media (max-width: 1399.98px) { #sgrTabs > .nav-item > .nav-link > i.bi { display: none; } }
+#sgrTabs .nav-link i { margin-right: .25rem !important; }
+/* Solo en ventanas angostas (bajo 1100 px) se ocultan los íconos de las pestañas, para que quepa el texto */
+@media (max-width: 1099.98px) { #sgrTabs > .nav-item > .nav-link > i.bi { display: none; } }
 .sgr-barra-pestanas { overflow-x: auto; scrollbar-width: none; }
 .sgr-barra-pestanas::-webkit-scrollbar { display: none; }
 #sgrTabs .dropdown-menu { font-size: .9rem; text-transform: none; }

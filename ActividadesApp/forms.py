@@ -211,7 +211,6 @@ class ActividadForm(SolicitanteMixin, forms.Form):
     agrega evidencia y la actividad queda EN_TUBO hasta que se realice."""
     solicitud_problema = forms.CharField(label="Descripción de la actividad / solicitud / problema",
                                         widget=forms.Textarea(attrs={'rows': 3}))
-    accion = forms.CharField(max_length=255, label="Acción")
     item = forms.ModelChoiceField(queryset=Catalogo.objects.none(), label="Ítem / comisión a medir",
                                 empty_label="Seleccione una opción...")
     territorio = forms.ModelChoiceField(queryset=Territorio.objects.none(), label="Territorio / sector",

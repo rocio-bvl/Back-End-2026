@@ -68,7 +68,7 @@ vinculadas fueron validadas).
                             {% for actividad in atencion.actividades %}
                             <div class="small mb-1">
                                 <a href="{% url 'actividades:actividad_detalle' actividad.pk %}" class="fw-bold">{{ actividad.folio }}</a>
-                                {{ actividad.accion }}
+                                {{ actividad.solicitud_problema|truncatechars:60 }}
                                 {% include 'actividades/components/estado_actividad.html' with estado=actividad.estado %}
                             </div>
                             {% empty %}
