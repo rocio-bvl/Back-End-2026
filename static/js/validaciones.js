@@ -5,6 +5,9 @@
  *  - <input data-telefono>: teléfono chileno de 9 dígitos, con o sin +56. Al salir queda +56 9 1234 5678.
  *  - data-rut="solo-aviso" (login): marca el error, pero no impide enviar, por si una cuenta antigua no usa RUT.
  * Un campo vacío no se marca: si es obligatorio, lo dice el servidor.
+ *  - <input type=file name=imagen> (fotografía de evidencia): una foto de celular suele pesar 5 a 12 MB. Antes de
+ *    enviarla, el navegador la reduce a 1920 px por lado en JPG (queda en torno a 0,5 a 1,5 MB). El servidor sigue
+ *    revisando el límite de 5 MB: si el navegador no puede reducirla, se envía la original y el servidor la rechaza.
  */
 (function () {
     'use strict';
@@ -120,7 +123,87 @@
         });
     }
 
+    // ---- Fotografía de evidencia: se reduce en el navegador antes de enviarla ----
+    var FOTO_LADO_MAXIMO = 1920;          // px del lado mayor
+    var FOTO_CALIDAD = 0.82;              // calidad JPG
+    var FOTO_SIN_REDUCIR = 1.5 * 1024 * 1024;  // bajo este peso la foto se envía tal cual
+    var CAMPOS_FOTO = 'input[type=file][name=imagen]';
+
+    function megas(bytes) { return (bytes / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB'; }
+
+    function avisoFoto(campo, texto, error) {
+        var aviso = campo.parentNode.querySelector('.aviso-foto');
+        if (!aviso) {
+            aviso = document.createElement('div');
+            aviso.className = 'aviso-foto small mt-1';
+            campo.insertAdjacentElement('afterend', aviso);
+        }
+        aviso.className = 'aviso-foto small mt-1 ' + (error ? 'text-danger' : 'text-muted');
+        aviso.textContent = texto;
+    }
+
+    function reducirFoto(archivo) {
+        return new Promise(function (resolver, rechazar) {
+            var url = URL.createObjectURL(archivo);
+            var imagen = new Image();
+            imagen.onload = function () {
+                URL.revokeObjectURL(url);
+                var escala = Math.min(1, FOTO_LADO_MAXIMO / Math.max(imagen.naturalWidth, imagen.naturalHeight));
+                var lienzo = document.createElement('canvas');
+                lienzo.width = Math.round(imagen.naturalWidth * escala);
+                lienzo.height = Math.round(imagen.naturalHeight * escala);
+                var dibujo = lienzo.getContext('2d');
+                dibujo.fillStyle = '#fff';  // un PNG transparente no queda con fondo negro
+                dibujo.fillRect(0, 0, lienzo.width, lienzo.height);
+                dibujo.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+                lienzo.toBlob(function (blob) {
+                    if (!blob) { rechazar(); return; }
+                    var nombre = (archivo.name || 'foto').replace(/\.[^.]*$/, '') + '.jpg';
+                    resolver(new File([blob], nombre, { type: 'image/jpeg', lastModified: Date.now() }));
+                }, 'image/jpeg', FOTO_CALIDAD);
+            };
+            imagen.onerror = function () { URL.revokeObjectURL(url); rechazar(); };
+            imagen.src = url;
+        });
+    }
+
+    function conectarFotos(raiz) {
+        raiz.querySelectorAll(CAMPOS_FOTO).forEach(function (campo) {
+            var pendiente = null;  // reducción en curso: el formulario espera a que termine
+            campo.addEventListener('change', function () {
+                var archivo = campo.files && campo.files[0];
+                var previo = campo.parentNode.querySelector('.aviso-foto');
+                if (previo) { previo.textContent = ''; }
+                if (!archivo || archivo.size <= FOTO_SIN_REDUCIR || !/^image\/(jpeg|png)$/.test(archivo.type) ||
+                    typeof DataTransfer === 'undefined') { return; }
+                avisoFoto(campo, 'Reduciendo la fotografía…');
+                pendiente = reducirFoto(archivo).then(function (reducida) {
+                    if (reducida.size < archivo.size) {
+                        var lista = new DataTransfer();
+                        lista.items.add(reducida);
+                        campo.files = lista.files;
+                        avisoFoto(campo, 'Fotografía reducida de ' + megas(archivo.size) + ' a ' + megas(reducida.size) + '.');
+                    } else {
+                        avisoFoto(campo, '');
+                    }
+                }).catch(function () {
+                    avisoFoto(campo, 'No se pudo reducir la fotografía. Si pesa más de 5 MB, el sistema no la aceptará.', true);
+                }).then(function () { pendiente = null; });
+            });
+            if (campo.form) {
+                campo.form.addEventListener('submit', function (evento) {
+                    if (!pendiente) { return; }
+                    evento.preventDefault();
+                    var formulario = campo.form, boton = evento.submitter;
+                    pendiente.then(function () {
+                        if (boton && formulario.requestSubmit) { formulario.requestSubmit(boton); } else { formulario.submit(); }
+                    });
+                });
+            }
+        });
+    }
+
     window.SGR = { limpiarRut: limpiarRut, rutValido: rutValido, formatearRut: formatearRut,
                    normalizarTelefono: normalizarTelefono };
-    document.addEventListener('DOMContentLoaded', function () { conectar(document); });
+    document.addEventListener('DOMContentLoaded', function () { conectar(document); conectarFotos(document); });
 })();
