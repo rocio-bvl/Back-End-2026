@@ -453,7 +453,7 @@ Si se ejecuta sin Docker, con el entorno virtual activo:
 python manage.py test
 ```
 
-Son 607 funciones de prueba con `django.test`, sobre una base temporal. Cubren login y bloqueo, contraseña temporal, grupos y permisos, protección de vistas, recuperación de contraseña, tableros por perfil, mantenedores, reglas de la Municipalidad, Hitos, Tubo de Trabajo, tendencia semanal, transacciones y auditoría.
+Son **609 pruebas con `django.test`**, sobre una base temporal, que cubren login y bloqueo, contraseña temporal, grupos y permisos, protección de vistas, recuperación de contraseña, tableros por perfil, mantenedores, reglas de la Municipalidad, Hitos, Tubo de Trabajo, tendencia semanal, transacciones y auditoría. Adicionalmente, `pruebas_selenium/` contiene **59 pruebas de interfaz con Selenium** que se ejecutan aparte: en total, el proyecto tiene **668 pruebas automatizadas**.
 
 ## Seguridad de login: `django-axes` (único mecanismo de bloqueo)
 
