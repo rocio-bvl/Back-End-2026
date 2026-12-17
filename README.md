@@ -130,7 +130,7 @@ CSRF_TRUSTED_ORIGINS=https://localhost,https://IP_O_DOMINIO
 AUDITORIA_CONFIAR_PROXY=True
 ```
 
-- `AUDITORIA_CONFIAR_PROXY=True` permite que la auditoría registre la IP real del cliente a través de Nginx. Es obligatorio detrás de Nginx: el bloqueo de inicio de sesión es por IP (5 fallos de un RUT desde una IP bloquean ese RUT solo desde esa IP; 20 fallos desde una IP la bloquean para todos los RUT). Sin esta opción todos parecen venir de la IP de Nginx y los fallos de cualquiera bloquearían a todos.
+- `AUDITORIA_CONFIAR_PROXY=True` permite que la auditoría registre la IP real del cliente a través de Nginx. Es obligatorio detrás de Nginx: el bloqueo de inicio de sesión de `django-axes` y la auditoría usan esa IP (`AuditoriaApp.origen.ip_de`). Sin esta opción todos parecen venir de la IP de Nginx y el bloqueo por IP afectaría a todos los usuarios por igual.
 - `MFA_ACTIVO=False` mientras los correos de los usuarios sean de ejemplo. Si se activa sin correos reales, nadie podrá iniciar sesión.
 - El archivo `.env` no se sube al repositorio.
 
@@ -453,20 +453,32 @@ Si se ejecuta sin Docker, con el entorno virtual activo:
 python manage.py test
 ```
 
-Son 520 funciones de prueba con `django.test`, sobre una base temporal. Cubren login y bloqueo, contraseña temporal, grupos y permisos, protección de vistas, recuperación de contraseña, tableros por perfil, mantenedores, reglas de la Municipalidad, Hitos, Tubo de Trabajo, tendencia semanal, transacciones y auditoría.
+Son **609 pruebas con `django.test`**, sobre una base temporal, que cubren login y bloqueo, contraseña temporal, grupos y permisos, protección de vistas, recuperación de contraseña, tableros por perfil, mantenedores, reglas de la Municipalidad, Hitos, Tubo de Trabajo, tendencia semanal, transacciones y auditoría. Adicionalmente, `pruebas_selenium/` contiene **59 pruebas de interfaz con Selenium** que se ejecutan aparte: en total, el proyecto tiene **668 pruebas automatizadas**.
+
+## Seguridad de login: `django-axes` (único mecanismo de bloqueo)
+
+`requirements.txt` incluye `django-axes==9.1.0`, activo en todo el proyecto para el **login del SGR** y para **Django Admin** (`/admin/`). No existe otro bloqueo por intentos en la aplicación (`UsuarioApp/seguridad.py` solo conserva el segundo factor y el registro de fallos en la auditoría):
+
+- Bloquea únicamente la **IP de origen** tras **5 intentos fallidos** (`AXES_FAILURE_LIMIT = LOGIN_MAX_INTENTOS`)
+  durante **15 minutos** (`AXES_COOLOFF_TIME = timedelta(minutes=LOGIN_MINUTOS_BLOQUEO)`), sin importar qué RUT se
+  ingrese. La petición bloqueada responde `429` con la pantalla `templates/users/login_bloqueado.html`.
+- Un ingreso exitoso reinicia el contador (`AXES_RESET_ON_SUCCESS=True`) y los intentos vencidos dejan de contar
+  (`AXES_USE_ATTEMPT_EXPIRATION=True`).
+- Al ser por IP, los usuarios que comparten una misma salida a Internet (por ejemplo, la red de la Municipalidad)
+  comparten el contador y el bloqueo: si esa IP acumula 5 fallos, nadie desde esa IP podrá ingresar durante 15 minutos.
+- La IP se obtiene con `AuditoriaApp.origen.ip_de`, la misma que usa la auditoría (solo toma `X-Forwarded-For` con
+  `AUDITORIA_CONFIAR_PROXY=True`).
+- En despliegue hay que ejecutar `python manage.py migrate` para crear las tablas de axes (`axes_accessattempt`, etc.).
 
 ## Dependencias opcionales de seguridad
 
-`requirements.txt` incluye cuatro dependencias que **no están activadas** en `settings.py`. Actívelas solo después de configurarlas y probarlas:
+Estas dependencias **no están instaladas en `requirements.txt` ni activadas** en `settings.py`. Agrégalas y actívalas solo después de configurarlas y probarlas:
 
 | Dependencia | Para qué sirve | Activación mínima |
 |---|---|---|
 | `argon2-cffi` | Hash de contraseñas con Argon2 | Agregar `PASSWORD_HASHERS` con `Argon2PasswordHasher` en primer lugar. |
-| `django-axes` | Bloqueo por intentos fallidos | Agregar `axes` a `INSTALLED_APPS`, `AxesMiddleware` y `AxesStandaloneBackend`; ejecutar migraciones. |
 | `sentry-sdk` | Reporte de errores en producción | Inicializar con `SENTRY_DSN`, sin enviar datos personales. |
 | `django-cleanup` | Borrar archivos al eliminar o reemplazar un modelo | Agregar `django_cleanup.apps.CleanupConfig` después de las apps con archivos. |
-
-> El SGR ya tiene su propio bloqueo de login en `UsuarioApp`. No active `django-axes` sin decidir antes cuál de los dos mecanismos conservará.
 
 ## Estructura del proyecto
 

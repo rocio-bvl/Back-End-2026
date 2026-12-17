@@ -10,7 +10,7 @@ from PIL import Image
 from ActividadesApp.models import Solicitante, Actividad, Evidencia, ComentarioActividad, Territorio, AtencionSocial
 from IndicadoresApp.calculos import indicadores_usuario
 from UsuarioApp.models import Delegacion, Catalogo
-from UsuarioApp.tests import crear_datos_base, crear_usuario, CLAVE
+from UsuarioApp.tests import entrar_cliente, crear_datos_base, crear_usuario, CLAVE
 
 
 def png_valido():
@@ -47,7 +47,7 @@ class BaseActividades(TestCase):
         self.hoy = timezone.localdate()
 
     def entrar(self, rut):
-        self.client.login(username=rut, password=CLAVE)
+        entrar_cliente(self.client, rut)
 
     def registrar(self, tubo=False, **extra):
         """tubo=True usa el formulario del Tubo de Trabajo."""

@@ -235,15 +235,19 @@ class SeguridadTest(PruebaSelenium):
             self.esperar(EC.presence_of_element_located((By.ID, 'id_solicitud_problema')))
             self.assertEqual(self.navegador.find_elements(By.ID, 'abrir_encargado'), [])
 
-    @caso('CP-SEL-018', 'Cinco intentos fallidos bloquean el RUT desde ese equipo', 'Seguridad')
+    @caso('CP-SEL-018', 'Cinco intentos fallidos bloquean la IP desde ese equipo', 'Seguridad')
     def test_cp_sel_018_bloqueo_por_intentos(self):
-        for _ in range(5):
+        for _ in range(4):
             self.entrar('55555555-5', clave='Incorrecta123!')
             # Se espera la respuesta del servidor (el mensaje de error), no solo el formulario: si no, el intento
             # siguiente puede salir antes de que el anterior quede registrado
             self.esperar_texto('Rut o contraseña incorrectos')
-        self.entrar('55555555-5')  # ahora con la contraseña correcta
-        self.esperar_texto('Demasiados intentos fallidos desde este equipo')
+        self.entrar('55555555-5', clave='Incorrecta123!')  # quinto fallo: alcanza el límite de django-axes
+        # La respuesta puede ser el formulario con error (200) o ya la pantalla de bloqueo (429)
+        self.esperar(lambda n: any(t in n.find_element(By.TAG_NAME, 'body').text
+                                   for t in ('Rut o contraseña incorrectos', 'Demasiados intentos fallidos')))
+        self.entrar('55555555-5')  # ahora con la contraseña correcta: django-axes responde 429
+        self.esperar_texto('Demasiados intentos fallidos')
         self.assertIn('/usuarios/login/', self.navegador.current_url)
 
     @caso('CP-SEL-019', 'Después de cerrar sesión, "Atrás" no muestra datos', 'Seguridad')

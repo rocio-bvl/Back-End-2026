@@ -3,20 +3,23 @@ límite de intentos, segundo factor por correo, archivos protegidos, auditoría 
 transacciones, páginas de error, aviso de rechazo y alerta semanal del Semáforo."""
 import os
 import time
+from datetime import timedelta
 from io import StringIO
-from unittest import mock
 
 from django.conf import settings
 from django.core import mail
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
+
+from axes.models import AccessAttempt
 
 from ActividadesApp.models import Evidencia
 from ActividadesApp.tests import BaseActividades, foto
 from AuditoriaApp.models import Auditoria
 from UsuarioApp import seguridad
-from UsuarioApp.models import Delegacion
+from UsuarioApp.models import Delegacion, Usuario
 from UsuarioApp.tests import crear_datos_base, crear_usuario, CLAVE, codigo_enviado
 
 MEDIA_PRUEBA = '/tmp/sgr_test_media'
@@ -24,12 +27,19 @@ MEDIA_PRUEBA = '/tmp/sgr_test_media'
 
 @override_settings(MFA_ACTIVO=True)
 class LimiteIntentosTest(TestCase):
+    """El bloqueo por intentos fallidos lo aplica django-axes en todo el proyecto: clave únicamente la IP de
+    origen, AXES_FAILURE_LIMIT fallos y AXES_COOLOFF_TIME de espera. La auditoría solo deja el rastro del fallo."""
+
     def setUp(self):
+        AccessAttempt.objects.all().delete()
         datos = crear_datos_base()
         self.func = crear_usuario('55555555-5', 'Funcionario', datos['delegacion'], datos['cargo'])
 
-    def intentar(self, clave):
-        return self.client.post(reverse('users:login'), {'username': '55555555-5', 'password': clave})
+    def tearDown(self):
+        AccessAttempt.objects.all().delete()
+
+    def intentar(self, clave, rut='55555555-5', ip='127.0.0.1'):
+        return self.client.post(reverse('users:login'), {'username': rut, 'password': clave}, REMOTE_ADDR=ip)
 
     def test_cada_fallo_queda_en_la_auditoria(self):
         self.intentar('mala')
@@ -40,43 +50,51 @@ class LimiteIntentosTest(TestCase):
     def test_cinco_fallos_bloquean_aunque_luego_la_clave_sea_correcta(self):
         for _ in range(settings.LOGIN_MAX_INTENTOS):
             respuesta = self.intentar('mala')
-        self.assertContains(respuesta, 'Demasiados intentos fallidos')
+        # La quinta petición puede cerrar el formulario (200) o ya venir bloqueada (429); la siguiente es 429
+        self.assertIn(respuesta.status_code, (200, 429))
         respuesta = self.intentar(CLAVE)
-        self.assertContains(respuesta, 'Demasiados intentos fallidos')
+        self.assertEqual(respuesta.status_code, 429)
+        self.assertTemplateUsed(respuesta, 'users/login_bloqueado.html')
+        self.assertContains(respuesta, 'Demasiados intentos fallidos', status_code=429)
+        self.assertNotIn('_auth_user_id', self.client.session)
         self.assertEqual(len(mail.outbox), 0)  # bloqueado: ni siquiera se envía el código
-        self.assertTrue(Auditoria.objects.filter(evento='LOGIN_BLOQUEADO').exists())
 
     def test_cuatro_fallos_no_bloquean(self):
         for _ in range(settings.LOGIN_MAX_INTENTOS - 1):
-            self.intentar('mala')
+            self.assertEqual(self.intentar('mala').status_code, 200)
         self.assertRedirects(self.intentar(CLAVE), reverse('users:verificar_codigo'))
 
-    def intentar_desde(self, ip, clave, rut='55555555-5'):
-        return self.client.post(reverse('users:login'), {'username': rut, 'password': clave}, REMOTE_ADDR=ip)
-
-    def test_nadie_puede_bloquear_la_cuenta_de_otro_desde_su_equipo(self):
-        """El bloqueo es por IP: cinco fallos desde el equipo de un tercero no impiden entrar al dueño."""
+    def test_bloqueo_por_ip(self):
+        """5 fallos desde una IP bloquean esa IP; el mismo RUT desde otra IP sigue pudiendo entrar."""
         for _ in range(settings.LOGIN_MAX_INTENTOS):
-            self.intentar_desde('10.0.0.66', 'mala')
-        self.assertContains(self.intentar_desde('10.0.0.66', CLAVE), 'Demasiados intentos fallidos')
-        self.assertRedirects(self.intentar_desde('10.0.0.5', CLAVE), reverse('users:verificar_codigo'))
+            self.intentar('mala', ip='10.0.0.66')
+        self.assertEqual(self.intentar(CLAVE, ip='10.0.0.66').status_code, 429)
+        self.assertRedirects(self.intentar(CLAVE, ip='10.0.0.5'), reverse('users:verificar_codigo'))
 
-    def test_tope_por_ip_con_distintos_rut(self):
-        """Quien prueba muchas cuentas desde una IP queda bloqueado para todas, sin afectar a otras IP."""
-        for i in range(settings.LOGIN_MAX_INTENTOS_IP):
-            self.intentar_desde('10.0.0.77', 'mala', rut=f'{10000000 + i}-1')
-        self.assertContains(self.intentar_desde('10.0.0.77', CLAVE), 'Demasiados intentos fallidos')
-        self.assertRedirects(self.intentar_desde('10.0.0.8', CLAVE), reverse('users:verificar_codigo'))
+    def test_otro_usuario_desde_la_misma_ip_tambien_queda_bloqueado(self):
+        """El bloqueo no depende del RUT: los fallos de distintos usuarios desde la misma IP se suman."""
+        crear_usuario('66666666-6', 'Funcionario')
+        for _ in range(3):
+            self.intentar('mala', ip='10.0.0.70')
+        for _ in range(2):
+            self.intentar('mala', rut='66666666-6', ip='10.0.0.70')
+        self.assertEqual(self.intentar(CLAVE, ip='10.0.0.70').status_code, 429)
+        self.assertEqual(self.intentar(CLAVE, rut='66666666-6', ip='10.0.0.70').status_code, 429)
+        # Otra IP puede ingresar con cualquiera de los dos usuarios
+        self.assertRedirects(self.intentar(CLAVE, rut='66666666-6', ip='10.0.0.71'),
+                             reverse('users:verificar_codigo'))
 
-    def test_un_ingreso_exitoso_no_reinicia_el_tope_por_ip(self):
-        for i in range(settings.LOGIN_MAX_INTENTOS_IP - 1):
-            self.intentar_desde('10.0.0.88', 'mala', rut=f'{10000000 + i}-1')
-        otro = crear_usuario('66666666-6', 'Funcionario')
-        with override_settings(MFA_ACTIVO=False):
-            self.intentar_desde('10.0.0.88', CLAVE, rut='66666666-6')  # entra con su propia cuenta
-            self.client.logout()
-            self.intentar_desde('10.0.0.88', 'mala', rut='12345678-5')
-            self.assertContains(self.intentar_desde('10.0.0.88', CLAVE), 'Demasiados intentos fallidos')
+    @override_settings(MFA_ACTIVO=False)
+    def test_ingreso_exitoso_reinicia_el_contador(self):
+        """AXES_RESET_ON_SUCCESS: tras un ingreso correcto se borran los fallos acumulados."""
+        for _ in range(settings.LOGIN_MAX_INTENTOS - 1):
+            self.intentar('mala')
+        self.assertRedirects(self.intentar(CLAVE), reverse('actividades:mi_gestion'))
+        self.assertFalse(AccessAttempt.objects.filter(username='55555555-5').exists())
+        self.client.logout()
+        for _ in range(settings.LOGIN_MAX_INTENTOS - 1):
+            self.intentar('mala')
+        self.assertRedirects(self.intentar(CLAVE), reverse('actividades:mi_gestion'))
 
     @override_settings(AUDITORIA_CONFIAR_PROXY=True)
     def test_detras_de_nginx_se_usa_la_ip_real(self):
@@ -91,10 +109,46 @@ class LimiteIntentosTest(TestCase):
     def test_el_bloqueo_vence(self):
         for _ in range(settings.LOGIN_MAX_INTENTOS):
             self.intentar('mala')
-        # La auditoría no se puede modificar: en vez de retroceder las fechas, se adelanta el reloj
-        despues = seguridad.timezone.now() + seguridad.timedelta(minutes=settings.LOGIN_MINUTOS_BLOQUEO + 1)
-        with mock.patch('UsuarioApp.seguridad.timezone.now', return_value=despues):
-            self.assertRedirects(self.intentar(CLAVE), reverse('users:verificar_codigo'))
+        self.assertEqual(self.intentar(CLAVE).status_code, 429)
+        # Se retrocede la fecha del intento en axes: equivale a que pase el cooloff de LOGIN_MINUTOS_BLOQUEO
+        vencido = timezone.now() - timedelta(minutes=settings.LOGIN_MINUTOS_BLOQUEO + 1)
+        AccessAttempt.objects.update(attempt_time=vencido)
+        self.assertRedirects(self.intentar(CLAVE), reverse('users:verificar_codigo'))
+
+
+class AdminAxesTest(TestCase):
+    """El mismo django-axes cubre el login de Django Admin: bloquea por IP con la misma configuración."""
+
+    def setUp(self):
+        AccessAttempt.objects.all().delete()
+        self.url = reverse('admin:login')
+        self.admin = Usuario.objects.create_superuser(
+            username='99999999-9', password=CLAVE, email='admin@laserena.cl')
+
+    def tearDown(self):
+        AccessAttempt.objects.all().delete()
+
+    def intentar(self, clave, ip='127.0.0.1'):
+        return self.client.post(self.url, {'username': self.admin.username, 'password': clave},
+                                REMOTE_ADDR=ip)
+
+    def test_admin_login_se_bloquea_tras_el_limite_de_fallos(self):
+        for _ in range(settings.AXES_FAILURE_LIMIT - 1):
+            self.assertEqual(self.intentar('mala').status_code, 200)
+        # La petición que alcanza el límite puede devolver 200 o 429; la siguiente ya debe estar bloqueada
+        self.assertIn(self.intentar('mala').status_code, (200, 429))
+        self.assertTrue(AccessAttempt.objects.filter(
+            username=self.admin.username, ip_address='127.0.0.1',
+            failures_since_start__gte=settings.AXES_FAILURE_LIMIT).exists())
+        self.assertEqual(self.intentar(CLAVE).status_code, 429)
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_el_bloqueo_del_admin_es_por_ip(self):
+        for _ in range(settings.AXES_FAILURE_LIMIT):
+            self.intentar('mala', ip='10.0.0.50')
+        self.assertEqual(self.intentar(CLAVE, ip='10.0.0.50').status_code, 429)
+        # Otra IP no queda bloqueada para la misma cuenta
+        self.assertNotEqual(self.intentar(CLAVE, ip='10.0.0.51').status_code, 429)
 
 
 @override_settings(MFA_ACTIVO=True)
@@ -149,7 +203,7 @@ class SegundoFactorTest(TestCase):
         for _ in range(settings.LOGIN_MAX_INTENTOS):
             self.client.post(reverse('users:login'), {'username': '55555555-5', 'password': 'mala'})
         respuesta = self.client.post(reverse('users:login'), {'username': '55555555-5', 'password': CLAVE})
-        self.assertContains(respuesta, 'Demasiados intentos fallidos')
+        self.assertEqual(respuesta.status_code, 429)
         self.assertNotIn('_auth_user_id', self.client.session)
 
 

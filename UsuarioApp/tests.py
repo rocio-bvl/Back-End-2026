@@ -51,6 +51,13 @@ def crear_usuario(rut, rol, delegacion=None, cargo=None):
     return usuario
 
 
+def entrar_cliente(client, rut):
+    """Deja la sesión iniciada en el cliente de pruebas sin pasar por authenticate().
+    AxesStandaloneBackend exige request (el login real lo pasa); client.login() no lo hace, así que se usa
+    force_login, que abre la sesión con ModelBackend."""
+    client.force_login(Usuario.objects.get(username=rut))
+
+
 class RutTest(TestCase):
     def test_limpiar_rut(self):
         self.assertEqual(limpiar_rut('12.345.678-k'), '12345678-K')
@@ -82,7 +89,7 @@ class TelefonoTest(TestCase):
     def test_formularios_de_usuario_rechazan_telefono_invalido(self):
         crear_datos_base()
         usuario = crear_usuario('55555555-5', 'Funcionario')
-        self.client.login(username='55555555-5', password=CLAVE)
+        entrar_cliente(self.client, '55555555-5')
         respuesta = self.client.post(reverse('users:perfil_editar'), {'email': usuario.email, 'telefono': '12345'})
         self.assertIn('telefono', respuesta.context['form'].errors)
         self.client.post(reverse('users:perfil_editar'), {'email': usuario.email, 'telefono': ''})  # opcional
@@ -110,19 +117,19 @@ class LoginYPermisosTest(TestCase):
         self.assertRedirects(respuesta, reverse('users:login') + '?next=' + quote(reverse('actividades:mi_gestion'), safe=''))
 
     def test_funcionario_no_entra_a_administracion(self):
-        self.client.login(username='55555555-5', password=CLAVE)
+        entrar_cliente(self.client, '55555555-5')
         respuesta = self.client.get(reverse('users:administracion'))
         self.assertRedirects(respuesta, reverse('actividades:mi_gestion'))
 
     def test_admin_ve_todas_las_pantallas(self):
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         for nombre in ['indicadores:semaforo', 'indicadores:resumen_delegacion','actividades:mi_gestion', 'actividades:tubo_trabajo', 'actividades:actividad_crear', 'actividades:gestion_social', 'actividades:verificacion','users:administracion', 'auditoria:logs']:
             respuesta = self.client.get(reverse(nombre))
             self.assertEqual(respuesta.status_code, 200, nombre)
         self.assertEqual(self.client.get(reverse('users:usuario_editar', args=[self.func.pk])).status_code, 200)
 
     def test_admin_crea_usuario_desde_modal(self):
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         self.client.post(reverse('users:usuario_crear'), {
             'rut': '12.345.678-5', 'email': 'nuevo@laserena.cl', 'first_name': 'Nuevo', 'last_name': 'Usuario',
             'rol': 'Delegado', 'cargo': 'Territorial', 'password1': 'ClaveSegura#2026', 'password2': 'ClaveSegura#2026'})
@@ -131,7 +138,7 @@ class LoginYPermisosTest(TestCase):
         self.assertEqual(nuevo.cargo.codigo, 'TERR')
 
     def test_styles_css_en_base(self):
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         self.assertContains(self.client.get(reverse('actividades:mi_gestion')), '/static/css/styles.css')
 
 
@@ -149,7 +156,7 @@ class RequisitosEvaluacionTest(TestCase):
     def test_listados_tienen_botones_crud(self):
         crear_datos_base()
         crear_usuario('11111111-1', 'Admin')
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         # Auditoría (solo lectura) y Verificación (solo se valida) no tienen Agregar ni Buscar
         esperados = {
             'actividades:mi_gestion': ['Agregar', 'Buscar'],
@@ -192,7 +199,7 @@ class RolesYPermisosTest(TestCase):
         self.evidencia = Evidencia.objects.create(actividad=actividad, comentario='Hecho', imagen='evidencias/x.png')
 
     def entrar(self, rut):
-        self.client.login(username=rut, password=CLAVE)
+        entrar_cliente(self.client, rut)
 
     def crear_usuario_web(self, rut, rol, delegacion='LAS_COMPANIAS', territorio=''):
         self.client.post(reverse('users:usuario_crear'), {
@@ -405,14 +412,14 @@ class MetasYFechasInlineTest(TestCase):
         self.coord.sincronizar_acceso_admin()
 
     def test_formulario_de_metas_completo(self):
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         html = self.client.get(reverse('users:administracion')).content.decode()
         for campo in ['name="cargo"', 'name="item"', 'name="valor_objetivo"', 'name="ponderador"', 'Guardar meta']:
             self.assertIn(campo, html)
         self.assertIn('Total 100', html)  # la meta de crear_datos_base aparece con su total
 
     def test_guardar_meta_vuelve_a_la_pestana(self):
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         MetaDesempeno.objects.all().delete()
         Ponderacion.objects.create(ponderador=40, cargo=self.datos['cargo'], item=Catalogo.objects.get(id=2),
                                    periodo=self.datos['periodo'])
@@ -444,7 +451,7 @@ class BotonesSegunRolTest(TestCase):
         registrar_auditoria(self.func, 'CREACION', 'Actividad', 1, '', 'x')
 
     def html(self, rut, nombre):
-        self.client.login(username=rut, password=CLAVE)
+        entrar_cliente(self.client, rut)
         return self.client.get(reverse(nombre)).content.decode()
 
     def test_funcionario_solo_ve_agregar_actividad(self):
@@ -486,7 +493,7 @@ class PerfilTest(TestCase):
         datos = crear_datos_base()
         self.func = crear_usuario('55555555-5', 'Funcionario', datos['delegacion'], datos['cargo'])
         crear_usuario('77777777-7', 'Funcionario', datos['delegacion'], datos['cargo'])
-        self.client.login(username='55555555-5', password=CLAVE)
+        entrar_cliente(self.client, '55555555-5')
 
     def guardar(self, **extra):
         datos = {'email': self.func.email, 'telefono': '912345678'}
@@ -535,13 +542,13 @@ class MetasPorDelegacionTest(TestCase):
         self.func_rural = crear_usuario('88888888-8', 'Funcionario', self.rural, self.datos['cargo'])
 
     def guardar(self, rut, alcance, item=2, valor='20'):
-        self.client.login(username=rut, password=CLAVE)
+        entrar_cliente(self.client, rut)
         return self.client.post(reverse('indicadores:guardar_metas'), {
             'alcance': alcance, 'cargo': self.datos['cargo'].pk, 'item': item, 'valor_objetivo': valor})
 
     def test_coordinador_filtra_metas_con_el_selector_de_delegacion(self):
         self.guardar('11111111-1', 'LAS_COMPANIAS')  # meta propia de Las Compañías (ítem 2)
-        self.client.login(username='22222222-2', password=CLAVE)
+        entrar_cliente(self.client, '22222222-2')
         url = reverse('users:administracion')
 
         def alcances(respuesta):
@@ -567,7 +574,7 @@ class MetasPorDelegacionTest(TestCase):
 
     def test_delegado_elige_entre_general_y_su_delegacion(self):
         self.guardar('11111111-1', 'LAS_COMPANIAS')
-        self.client.login(username='33333333-3', password=CLAVE)
+        entrar_cliente(self.client, '33333333-3')
         url = reverse('users:administracion')
         nombres = lambda r: [grupo['nombre'] for grupo in r.context['metas_agrupadas']]
         propia = self.client.get(url)  # por defecto, su delegación
@@ -580,7 +587,7 @@ class MetasPorDelegacionTest(TestCase):
         self.assertNotIn('delegaciones_navbar', self.client.get(reverse('actividades:mi_gestion')).context)
 
     def test_buscador_de_metas_por_cargo_o_item(self):
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         url = reverse('users:administracion')
         items = lambda r: [m.item.nombre for g in r.context['metas_agrupadas'] for b in g['cargos'] for m in b['metas']]
         self.assertEqual(sorted(items(self.client.get(url, {'pestana': 'metas'}))), ['Atención de Usuario', 'Visitas'])
@@ -595,7 +602,7 @@ class MetasPorDelegacionTest(TestCase):
         self.assertEqual(compania.context['aviso_metas'], '')
 
     def test_buscador_de_delegaciones(self):
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         url = reverse('users:administracion')
         nombres = lambda r: [str(item['delegacion']) for item in r.context['delegaciones']]
         self.assertEqual(nombres(self.client.get(url)), ['Las Compañías', 'Rural'])
@@ -638,7 +645,7 @@ class MetasPorDelegacionTest(TestCase):
 
     def test_admin_edita_y_elimina_metas(self):
         general = MetaDesempeno.objects.get(item=self.datos['item'])
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         self.assertEqual(self.client.get(reverse('indicadores:meta_editar', args=[general.pk])).status_code, 200)
         self.client.post(reverse('indicadores:meta_editar', args=[general.pk]), {'valor_objetivo': '15'})
         general.refresh_from_db()
@@ -682,7 +689,7 @@ class GestionDelegacionesYUsuariosTest(TestCase):
         self.otro.save()
 
     def entrar(self, rut):
-        self.client.login(username=rut, password=CLAVE)
+        entrar_cliente(self.client, rut)
 
     def test_admin_agrega_delegacion_con_territorios(self):
         self.entrar('11111111-1')
@@ -749,7 +756,7 @@ class PantallasVariasTest(TestCase):
     def setUp(self):
         datos = crear_datos_base()
         crear_usuario('11111111-1', 'Admin')
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
 
     def test_auditoria_tiene_un_solo_titulo(self):
         html = self.client.get(reverse('auditoria:logs')).content.decode()
@@ -789,7 +796,7 @@ class GruposYPermisosTest(TestCase):
         self.assertFalse(delegado.has_perm('UsuarioApp.delete_usuario'))
 
     def test_crear_usuario_desde_la_pantalla_le_asigna_grupo(self):
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         self.client.post(reverse('users:usuario_crear'), {
             'rut': '12.345.678-5', 'email': 'nuevo@laserena.cl', 'first_name': 'A', 'last_name': 'B',
             'rol': 'Coordinador', 'cargo': 'TERR', 'delegacion': 'GENERAL', 'territorio': '',
@@ -856,16 +863,16 @@ class ProteccionVistasTest(TestCase):
             self.assertTrue(respuesta['Location'].startswith(reverse('users:login')), url)
 
     def test_sin_permiso_vuelve_a_mi_gestion(self):
-        self.client.login(username='55555555-5', password=CLAVE)  # Administrativo: no ve usuarios ni metas
+        entrar_cliente(self.client, '55555555-5')  # Administrativo: no ve usuarios ni metas
         for nombre in ['users:administracion', 'indicadores:semaforo', 'indicadores:resumen_delegacion']:
             self.assertRedirects(self.client.get(reverse(nombre)), reverse('actividades:mi_gestion'), msg_prefix=nombre)
-        self.client.login(username='22222222-2', password=CLAVE)  # Supervisor: gestiona usuarios, no actividades
+        entrar_cliente(self.client, '22222222-2')  # Supervisor: gestiona usuarios, no actividades
         self.assertEqual(self.client.get(reverse('users:administracion')).status_code, 200)
         self.assertRedirects(self.client.get(reverse('actividades:actividad_crear')), reverse('actividades:mi_gestion'))
 
     def test_sin_permiso_en_mi_gestion_responde_403_sin_bucle(self):
         self.func.groups.clear()  # usuario autenticado pero sin el permiso ActividadesApp.view_actividad
-        self.client.login(username='55555555-5', password=CLAVE)
+        entrar_cliente(self.client, '55555555-5')
         respuesta = self.client.get(reverse('actividades:mi_gestion'))
         self.assertEqual(respuesta.status_code, 403)
 
@@ -893,7 +900,9 @@ class RecuperacionContrasenaTest(TestCase):
         url_formulario = formulario.redirect_chain[-1][0]
         respuesta = self.client.post(url_formulario, {'new_password1': 'NuevaClave#2026', 'new_password2': 'NuevaClave#2026'})
         self.assertRedirects(respuesta, reverse('users:recuperar_listo'))
-        self.assertTrue(self.client.login(username='55555555-5', password='NuevaClave#2026'))
+        self.func.refresh_from_db()
+        self.assertTrue(self.func.check_password('NuevaClave#2026'))
+        entrar_cliente(self.client, '55555555-5')
         # El enlace es de un solo uso
         self.client.logout()
         self.assertFalse(self.client.get(ruta, follow=True).context['validlink'])
@@ -912,7 +921,7 @@ class ResumenSinDjangoAdminTest(TestCase):
         self.datos = crear_datos_base()
         self.admin = crear_usuario('11111111-1', 'Admin')
         self.func = crear_usuario('55555555-5', 'Funcionario', self.datos['delegacion'], self.datos['cargo'])
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
 
     def test_resumen_apunta_a_pantallas_propias(self):
         meta = MetaDesempeno.objects.first()
@@ -945,11 +954,11 @@ class TableroPorPerfilTest(TestCase):
         crear_usuario('55555555-5', 'Funcionario', self.datos['delegacion'], self.datos['cargo'])
 
     def tablero(self, rut):
-        self.client.login(username=rut, password=CLAVE)
+        entrar_cliente(self.client, rut)
         return self.client.get(reverse('actividades:mi_gestion'))
 
     def test_indicadores_lleva_a_mi_gestion(self):
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         self.assertRedirects(self.client.get(reverse('indicadores:dashboard'), {'delegacion': 'RURAL'}),
                              reverse('actividades:mi_gestion') + '?delegacion=RURAL')
 
@@ -1004,7 +1013,7 @@ class ValidadorContrasenaTest(TestCase):
     def test_crear_usuario_con_clave_debil_no_se_guarda(self):
         crear_datos_base()
         crear_usuario('11111111-1', 'Admin')
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         self.client.post(reverse('users:usuario_crear'), {
             'rut': '12.345.678-5', 'email': 'nuevo@laserena.cl', 'first_name': 'A', 'last_name': 'B',
             'rol': 'Funcionario', 'cargo': 'TERR', 'delegacion': 'LAS_COMPANIAS', 'territorio': '',
@@ -1022,7 +1031,8 @@ class ValidadorContrasenaTest(TestCase):
         respuesta = self.client.post(url, {'new_password1': 'serenacasa', 'new_password2': 'serenacasa'})
         self.assertEqual(respuesta.status_code, 200)  # vuelve al formulario con el error
         self.assertContains(respuesta, 'una letra mayúscula')
-        self.assertTrue(self.client.login(username='55555555-5', password=CLAVE))  # la clave anterior sigue vigente
+        func.refresh_from_db()
+        self.assertTrue(func.check_password(CLAVE))  # la clave anterior sigue vigente
 
 
 class ContrasenaTemporalTest(TestCase):
@@ -1033,7 +1043,7 @@ class ContrasenaTemporalTest(TestCase):
 
     def crear(self):
         from django.contrib.messages import get_messages
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         respuesta = self.client.post(reverse('users:usuario_crear'), {
             'rut': '12.345.678-5', 'email': 'nuevo@laserena.cl', 'first_name': 'Nuevo', 'last_name': 'Usuario',
             'rol': 'Funcionario', 'cargo': 'Territorial'})
@@ -1074,7 +1084,7 @@ class ContrasenaTemporalTest(TestCase):
     @override_settings(CONTRASENA_TEMPORAL=False)
     def test_apagada_no_redirige_aunque_tenga_la_marca(self):
         Usuario.objects.filter(pk=self.admin.pk).update(debe_cambiar_clave=True)
-        self.client.login(username='11111111-1', password=CLAVE)
+        entrar_cliente(self.client, '11111111-1')
         self.assertEqual(self.client.get(reverse('actividades:mi_gestion')).status_code, 200)
 
     def test_clave_temporal_cumple_el_validador(self):
