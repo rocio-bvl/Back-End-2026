@@ -76,6 +76,22 @@ def agregar_actividades_de_ejemplo():
                     territorio=persona.territorio)
 
 
+def otra_evidencia_pendiente(funcionario):
+    """Una segunda actividad realizada hoy por la funcionaria, con su foto esperando validación: la que se rechaza."""
+    from django.core.files import File
+    from ActividadesApp.models import Evidencia
+    actividad = Actividad.objects.create(
+        solicitud_problema='Limpieza de microbasural en calle Los Aromos', item_id=1, periodo=periodo_vigente(),
+        usuario=funcionario, estado='EVIDENCIA_INGRESADA', fecha_realizacion=timezone.localdate(),
+        territorio=funcionario.territorio)
+    evidencia = Evidencia(actividad=actividad, comentario='Sector limpio', version=1)
+    with open(foto_de_ejemplo(), 'rb') as archivo:
+        evidencia.imagen.save('microbasural.jpg', File(archivo), save=False)
+    evidencia.save()
+    actividad.sincronizar_estado()
+    return evidencia
+
+
 def foto_de_ejemplo():
     from PIL import Image, ImageDraw
     ruta = CARPETA / 'recursos' / 'foto_reunion.jpg'
@@ -330,4 +346,37 @@ class DemoVideo(StaticLiveServerTestCase):
         boton.click()
         self.esperar_texto('espera la validación del Delegado')
         self.rotulo('Seguimiento · Evidencia enviada: espera la validación del Delegado')
+        self.pausa(3)
+
+        # 7. Delegada: valida una evidencia y rechaza otra con su motivo
+        pendiente = otra_evidencia_pendiente(camila)
+        self.entrar('33333333-3', 'Perfil Delegado: inicio de sesión')
+        self.ir(reverse('actividades:verificacion'), 'Perfil Delegado · Verificación de evidencias pendientes')
+        self.pausa(2.5)
+        evidencia = compromiso.evidencias.order_by('-version').first()
+        self.ir(reverse('actividades:verificacion') + f'?evidencia_id={evidencia.pk}',
+                'Perfil Delegado · Revisar la fotografía y el documento')
+        self.bajar(350, 2.5)
+        suma = self.campo('label[for="puntaje_si"]')
+        self.resaltar(suma)
+        suma.click()
+        self.rotulo('Perfil Delegado · Validar: indicar si la actividad suma puntaje')
+        self.pausa(1.5)
+        boton = self.campo('button[name="decision"][value="APROBAR"]')
+        self.resaltar(boton)
+        boton.click()
+        self.esperar_texto('queda completada y suma puntaje')
+        self.rotulo('Perfil Delegado · Actividad validada: suma a la meta de la funcionaria')
+        self.pausa(3)
+        self.ir(reverse('actividades:verificacion') + f'?evidencia_id={pendiente.pk}',
+                'Perfil Delegado · Rechazar: el motivo es obligatorio')
+        self.bajar(350, 2)
+        self.tipear(self.campo('textarea[name="observacion"]'),
+                    'La fotografía no muestra el lugar intervenido. Suba una foto del sector limpio.')
+        self.pausa(1)
+        boton = self.campo('button[name="decision"][value="RECHAZAR"]')
+        self.resaltar(boton)
+        boton.click()
+        self.esperar_texto('rechazada: el funcionario debe agregarla de nuevo')
+        self.rotulo('Perfil Delegado · Evidencia rechazada: la funcionaria debe subirla de nuevo')
         self.pausa(3)
