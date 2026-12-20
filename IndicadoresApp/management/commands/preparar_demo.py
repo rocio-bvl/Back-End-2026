@@ -120,6 +120,10 @@ class Command(BaseCommand):
             usuario.save()
             otros.append((usuario, proporcion))
 
+        # Conversación con el asistente: cada ensayo parte con el chat vacío
+        from ChatbotApp.models import MensajeChat
+        MensajeChat.objects.filter(usuario__username__in=[rut for rut, *_ in CUENTAS]).delete()
+
         Solicitante.objects.update_or_create(rut=SOLICITANTE[0], defaults={'nombre': SOLICITANTE[1],
                                                                             'telefono': SOLICITANTE[2]})
 
