@@ -12,6 +12,7 @@ Recorrido (lo que pide la pauta):
   3. La Delegada (verificadora) revisa la evidencia y la aprueba.
   4. La funcionaria vuelve a entrar: su avance subió (antes y después en el rótulo).
   5. La Delegada revisa el tablero, el semáforo, el resumen y la actividad reciente de su delegación.
+  6. La Delegada consulta al asistente con IA: una duda de uso y un dato de su delegación.
 
 Cómo grabar (desde la carpeta Back-End-2026, con el entorno virtual activado):
   1. Abrir OBS y empezar a grabar.
@@ -155,6 +156,21 @@ class Recorrido:
             return elemento, elemento.text.strip()
         except TimeoutException:
             return None, '?'
+
+    def preguntar(self, texto):
+        """Escribe la pregunta en el asistente y espera su respuesta (o el aviso de error), hasta 90 segundos."""
+        respuestas = len(self.n.find_elements(By.CSS_SELECTOR, '.chatbot-burbuja-asistente, .chatbot-error'))
+        caja = self.campo('#chatbotTexto')
+        self.tipear(caja, texto, 0.045)
+        self.pausa(0.6)
+        self.clic(self.campo('#chatbotEnviar'))
+        try:
+            self.esperar(lambda n: len(n.find_elements(
+                By.CSS_SELECTOR, '.chatbot-burbuja-asistente, .chatbot-error')) > respuestas, segundos=90)
+        except TimeoutException:
+            print('El asistente no respondió en 90 segundos; el recorrido sigue.')
+        self.n.execute_script("var m = document.getElementById('chatbotMensajes'); m.scrollTop = m.scrollHeight;")
+        self.pausa(6)  # tiempo para leer la respuesta
 
     # ----- Sesión -----
     def salir(self):
@@ -301,6 +317,18 @@ class Recorrido:
                 'Actividad reciente · Qué se registró y alertas de quienes no registran')
         self.pausa(4)
         self.arriba()
+
+        # 6. Asistente con IA (lo usan Delegado, Coordinador y Administrador): una consulta de uso y una de datos
+        boton = self.campo('#chatbotBoton')
+        self.resaltar(boton)
+        self.clic(boton)
+        self.esperar(EC.visibility_of_element_located((By.ID, 'chatbotTexto')))
+        self.rotulo('Asistente SGR · Responde dudas sobre el uso del sistema')
+        self.pausa(1.5)
+        self.preguntar('¿Qué pasa si rechazo una evidencia?')
+        self.rotulo('Asistente SGR · Consulta datos de su delegación (solo los que su rol puede ver)')
+        self.preguntar('¿Cuántas actividades de mi delegación están pendientes de validar?')
+        self.pausa(1.5)
         self.rotulo('Sistema de Gestión de Resultados · Municipalidad de La Serena')
         self.pausa(3)
         self.salir()
